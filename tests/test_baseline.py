@@ -123,6 +123,26 @@ def test_slice_over_the_cap_keeps_the_alerted_process_first(lab):
     assert {e["process_guid"] for e in events} == {CHAIN}
 
 
+def test_busy_process_start_survives_rarer_activity(tmp_path):
+    def record(kind, guid, **extra):
+        return json.dumps({"System": {"EventID": kind}, "EventData": {
+            "UtcTime": "2026-01-01 10:00:00.000", "Image": "agent.exe",
+            "ProcessGuid": guid, **extra,
+        }})
+
+    lines = [record(1, guid, CommandLine="agent.exe") for guid in (CHAIN, CRED)]
+    lines.extend(record(11, CHAIN, TargetFilename=f"file-{i}.txt") for i in range(130))
+    path = tmp_path / "busy.jsonl"
+    path.write_text("\n".join(lines), encoding="utf-8")
+    with SessionLocal() as db:
+        cap = ingest_capture(db, name="busy", host="lab", events_path=path, synthetic=True)
+        db.commit()
+        events = _slice(cap.id, CHAIN)
+
+    assert len(events) == 120
+    assert [e["process_guid"] for e in events if e["event_type"] == "process"] == [CHAIN]
+
+
 def test_slice_fills_spare_room_with_what_else_happened_near_the_alert(lab):
     """small_lab's scenarios are five minutes apart: a 2-minute window (the
     default) adds nothing, a 10-minute one reaches the neighbours."""

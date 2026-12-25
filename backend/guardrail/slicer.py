@@ -12,7 +12,7 @@ until the cap is reached:
    the alerted process is often one step of an attack whose other steps are
    its siblings
 
-Within each group the rarest events are taken first. With no alerted process,
+The alerted process start is reserved before ranking other events by rarity. With no alerted process,
 or one the capture does not contain, the slice is the capture's rarest events.
 """
 from __future__ import annotations
@@ -83,7 +83,9 @@ def build_slice(
         own = query.search_events(db, capture_id, "process", process_guid=anchor_process_guid)
     if own:
         descendants = query.get_descendants(db, capture_id, anchor_process_guid)
-        take(own + _activity(db, capture_id, anchor_process_guid))
+        # Repeated process starts can be less rare than every file the process writes.
+        take(own[:1])
+        take(own[1:] + _activity(db, capture_id, anchor_process_guid))
         take(descendants)
         child_activity: list[Event] = []
         for child in descendants[:max_events]:
