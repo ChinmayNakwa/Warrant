@@ -1,10 +1,14 @@
 ![Warrant — Check AI claims against Sysmon events](docs/header.svg)
 
-Warrant checks an AI incident report against Windows Sysmon events. It shows which claims have evidence, which ones the model corrected, and which ones Warrant removed.
+Warrant checks AI incident reports against Windows Sysmon events.
+
+- Trace claims and MITRE ATT&CK techniques to the events the model cited.
+- See what the model corrected and what Warrant removed.
+- Compare the original and guarded verdicts on the same evidence.
+
+[Quick start](#quick-start) · [Review dashboard](#ground-truth-review) · [Evaluation](#evaluation)
 
 ## How it works
-
-For example, if Sysmon shows that PowerShell started a process, a report that reverses the parent and child fails validation. Both process names appear in the log, but their roles matter.
 
 ```mermaid
 flowchart TD
@@ -17,9 +21,12 @@ flowchart TD
     F --> G[Guarded report]
 ```
 
-**Baseline** keeps the first answer. **Guarded** removes unsupported claims and techniques after repair and adjusts the verdict if needed. Both start from the same draft during evaluation.
+- **Baseline** keeps the model’s first answer.
+- **Guarded** checks that draft, allows up to two repairs, and updates the verdict if the remaining evidence requires it.
 
-[Evidence graph](docs/screenshots/landing-graph.png) · [Landing page](docs/screenshots/landing.png) · [Guarded incident](docs/screenshots/run-page.png) · [Explore the validation rules](docs/reference.md#validation-rules)
+For example, if PowerShell starts a browser, Warrant flags a claim that the browser started PowerShell.
+
+[Evidence graph](docs/screenshots/landing-graph.png) · [Incident screenshot](docs/screenshots/run-page.png) · [Validation rules](docs/reference.md#validation-rules)
 
 ## Quick start
 
@@ -36,15 +43,15 @@ Install **Python 3.12** and **Node.js 20.9+** with npm. Run the commands below f
 - **Local model** — Install [Ollama](https://ollama.com/) and run `ollama pull qwen3:4b` for the default setup.
 - **Hosted model** — Configure [OpenRouter or Groq](docs/reference.md#model-configuration) in `.env` and restart the API. Hosted providers receive the incident and selected telemetry.
 
-Open [localhost:3000](http://localhost:3000), sign up, and go to **Incidents**. Create an incident using `small_lab`, then run **Guarded** to inspect the evidence.
+### Try a sample incident
+
+1. Open [localhost:3000](http://localhost:3000) and sign up.
+2. In **Incidents**, create an incident using `small_lab`.
+3. Run **Guarded** and inspect the claims and cited events.
 
 ## Ground truth review
 
-Import Windows recordings from [OTRF Security-Datasets](https://github.com/OTRF/Security-Datasets) with the virtual environment active.
-
-```bash
-python -m scripts.bulk_otrf ingest
-```
+Review process activity from [OTRF Security-Datasets](https://github.com/OTRF/Security-Datasets) before using it to score a model.
 
 ```mermaid
 flowchart LR
@@ -55,7 +62,9 @@ flowchart LR
     C -->|Reject| F[Excluded]
 ```
 
-On macOS or Linux, [enable operator access](docs/reference.md#operator-access) and restart the backend. Open **Ground truth** to inspect events, record a verdict, and choose which cases to evaluate.
+1. Import the recordings with `.venv/bin/python -m scripts.bulk_otrf ingest`.
+2. [Enable operator access](docs/reference.md#operator-access) on macOS or Linux and restart the API.
+3. Open **Ground truth**, inspect the events, and record your decision.
 
 ![Dark-mode review queue with a selected process, ATT&CK mapping and decision form](docs/screenshots/review-queue-dark.png)
 
@@ -63,17 +72,19 @@ On macOS or Linux, [enable operator access](docs/reference.md#operator-access) a
 
 ## Evaluation
 
-The default benchmark has **56 scenarios** across 22 malicious, 21 benign, and 13 suspicious cases. Pilot and approved OTRF runs are scored separately.
+- **Default benchmark** — 56 scenarios covering 22 malicious, 21 benign, and 13 suspicious cases.
+- **OTRF runs** — Choose **Run evaluation** in **Ground truth**. Pilot and approved cases are scored separately.
+- **Results** — Open **Evaluation** to compare verdict accuracy, technique precision and recall, and evidence support.
 
-Select **Run evaluation** in **Ground truth**, choose a group and repeat count, then open **Evaluation** to compare verdict accuracy, technique precision and recall, and evidence support. Hosted runs may incur charges.
+Hosted runs may incur charges.
 
-[Benchmark and CLI guide](docs/evaluation.md) · [Datasets and imports](docs/reference.md#captures) · [Project layout](docs/reference.md#layout)
+[Benchmark guide](docs/evaluation.md) · [Datasets](docs/reference.md#captures) · [Project layout](docs/reference.md#layout) · [Landing page](docs/screenshots/landing.png)
 
 ## Tests
 
-```bash
-python -m pytest -q
-cd frontend && npm test
-```
+| Suite | Command |
+| --- | --- |
+| Backend | `.venv/bin/python -m pytest -q` or `.venv\Scripts\python.exe -m pytest -q` on Windows |
+| Frontend | `npm --prefix frontend test` |
 
 [MIT License](LICENSE)
