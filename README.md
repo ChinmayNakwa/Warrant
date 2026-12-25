@@ -23,41 +23,18 @@ flowchart TD
 
 ## Quick start
 
-Use Python 3.12 and Node.js 20.9 or later. Run these commands from the repository root.
+Install **Python 3.12** and **Node.js 20.9+** with npm. Run the commands below from the repository root.
 
-```bash
-python3.12 -m venv .venv
-source .venv/bin/activate
-python -m pip install -r backend/requirements.txt
-cp -n .env.example .env
-```
+| Step | macOS / Linux | Windows |
+| --- | --- | --- |
+| Set up once | `python3.12 scripts/setup.py` | `py -3.12 scripts/setup.py` |
+| Start the API in terminal 1 | `python3.12 scripts/dev.py backend` | `py -3.12 scripts/dev.py backend` |
+| Start the UI in terminal 2 | `python3.12 scripts/dev.py frontend` | `py -3.12 scripts/dev.py frontend` |
 
-On Windows, use `py -3.12 -m venv .venv`, activate with `.venv\Scripts\Activate.ps1`, and copy `.env.example` to `.env` if needed.
+[Setup](scripts/setup.py) installs dependencies, creates `.env` if missing, migrates the configured database, and loads the 13-event `small_lab` capture.
 
-Choose a model in `.env`. For local Ollama, install the model first with `ollama pull qwen3:4b`.
-
-```dotenv
-WARRANT_LLM_PROVIDER=ollama
-WARRANT_OLLAMA_MODEL=qwen3:4b
-```
-
-[OpenRouter and Groq](docs/reference.md#model-configuration) are also supported. Hosted providers receive the incident and selected telemetry.
-
-**Start the backend** with the sample capture.
-
-```bash
-python -m alembic upgrade head
-python -m scripts.ingest_capture data/captures/small_lab
-python -m uvicorn backend.app:app --reload
-```
-
-**Start the frontend** in a second terminal.
-
-```bash
-cd frontend
-npm ci
-npm run dev
-```
+- **Local model** — Install [Ollama](https://ollama.com/) and run `ollama pull qwen3:4b` for the default setup.
+- **Hosted model** — Configure [OpenRouter or Groq](docs/reference.md#model-configuration) in `.env` and restart the API. Hosted providers receive the incident and selected telemetry.
 
 Open [localhost:3000](http://localhost:3000), sign up, and go to **Incidents**. Create an incident using `small_lab`, then run **Guarded** to inspect the evidence.
 
