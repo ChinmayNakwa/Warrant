@@ -7,13 +7,14 @@ Warrant checks an AI incident report against Windows Sysmon events. It shows whi
 For example, if Sysmon shows that PowerShell started a process, a report that reverses the parent and child fails validation. Both process names appear in the log, but their roles matter.
 
 ```mermaid
-flowchart LR
-    A[Up to 120 Sysmon events] --> C[Model draft]
-    C --> D[Baseline]
-    C --> E["Check claims and ATT&CK IDs"]
-    E -->|Up to two repairs| F[Model revision]
-    F --> E
-    E -->|Remove unsupported claims| H[Guarded report]
+flowchart TD
+    A[Up to 120 Sysmon events] --> B[Model draft]
+    B --> C[Baseline report]
+    B --> D["Check claims and ATT&CK techniques"]
+    D -->|Request repair| E[Model revision]
+    E -->|Up to twice| D
+    D --> F[Remove unsupported claims]
+    F --> G[Guarded report]
 ```
 
 **Baseline** keeps the first answer. **Guarded** removes unsupported claims and techniques after repair and adjusts the verdict if needed. Both start from the same draft during evaluation.
@@ -70,12 +71,11 @@ python -m scripts.bulk_otrf ingest
 
 ```mermaid
 flowchart LR
-    A[OTRF recordings] --> B[Split by host]
-    B --> C[Process candidates]
-    C --> D{Review evidence}
-    D -->|Provisional| E[Pilot run]
-    D -->|Approved| F[Approved run]
-    D -->|Rejected| G[Exclude from scoring]
+    A[OTRF recordings] --> B[Group by host]
+    B --> C[Review process evidence]
+    C -->|Pilot| D[Run pilot]
+    C -->|Approve| E[Run approved cases]
+    C -->|Reject| F[Excluded]
 ```
 
 On macOS or Linux, [enable operator access](docs/reference.md#operator-access) and restart the backend. Open **Ground truth** to inspect events, record a verdict, and choose which cases to evaluate.
