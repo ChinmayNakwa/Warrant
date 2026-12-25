@@ -15,6 +15,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from backend.config import get_settings
 from backend.guardrail import routes as guardrail_routes
+from backend.routes import review as review_routes
 from backend.routes import auth as auth_routes
 from backend.routes import captures as capture_routes
 from backend.routes import dashboard as dashboard_routes
@@ -54,6 +55,7 @@ def create_app() -> FastAPI:
     app.include_router(guardrail_routes.router)
     app.include_router(dashboard_routes.router)
     app.include_router(evaluation_routes.router)
+    app.include_router(review_routes.router)
 
     @app.get("/api/health", tags=["health"])
     def health() -> dict:

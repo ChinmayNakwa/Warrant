@@ -1,6 +1,6 @@
 "use client";
 
-import { FlaskConical, FolderSearch, LayoutDashboard, LogOut, type LucideIcon } from "lucide-react";
+import { ClipboardCheck, FlaskConical, FolderSearch, LayoutDashboard, LogOut, type LucideIcon } from "lucide-react";
 import { motion } from "motion/react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -12,6 +12,7 @@ import { useAuth } from "@/lib/auth";
 const LINKS: { href: string; label: string; icon: LucideIcon }[] = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { href: "/incidents", label: "Incidents", icon: FolderSearch },
+  { href: "/review", label: "Ground truth", icon: ClipboardCheck },
   { href: "/evaluation", label: "Evaluation", icon: FlaskConical },
 ];
 

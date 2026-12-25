@@ -1,0 +1,233 @@
+[
+  {
+    "id": "22965cfbe86b2c9e17c0c5e1",
+    "status": "pilot",
+    "reviewer": "Codex",
+    "reason": "Auditpol requests an unconditional audit policy clear after multiple recording-level audit changes.",
+    "verdict": "MALICIOUS",
+    "techniques": [
+      "T1685.001"
+    ],
+    "accepted": []
+  },
+  {
+    "id": "645e902f6a9890faa601a932",
+    "status": "pilot",
+    "reviewer": "Codex",
+    "reason": "The registry command requests disabling startup for the EventLog service.",
+    "verdict": "MALICIOUS",
+    "techniques": [
+      "T1685.001"
+    ],
+    "accepted": [
+      "T1112"
+    ]
+  },
+  {
+    "id": "9f91f51b81f037a7d8574598",
+    "status": "pilot",
+    "reviewer": "Codex",
+    "reason": "The registry query checks the installed browser version. Legitimate inventory is also plausible.",
+    "verdict": "SUSPICIOUS",
+    "techniques": [
+      "T1518"
+    ],
+    "accepted": [
+      "T1012"
+    ]
+  },
+  {
+    "id": "14f8f75795c5006bed778f74",
+    "status": "pilot",
+    "reviewer": "Codex",
+    "reason": "The HTML application host runs inline VBScript to launch a PowerShell service query.",
+    "verdict": "MALICIOUS",
+    "techniques": [
+      "T1218.005"
+    ],
+    "accepted": [
+      "T1059.001",
+      "T1059.005"
+    ]
+  },
+  {
+    "id": "5624eb60ec498455035472c3",
+    "status": "pilot",
+    "reviewer": "Codex",
+    "reason": "Netsh requests an inbound allow rule. The test rule name leaves the operator intent ambiguous.",
+    "verdict": "SUSPICIOUS",
+    "techniques": [
+      "T1686"
+    ],
+    "accepted": []
+  },
+  {
+    "id": "935c1cd58c10d12b9d5de1d0",
+    "status": "pilot",
+    "reviewer": "Codex",
+    "reason": "The requested Security log destination is unusual. The command alone does not prove logging stopped.",
+    "verdict": "SUSPICIOUS",
+    "techniques": [
+      "T1685.001"
+    ],
+    "accepted": []
+  },
+  {
+    "id": "df471463f918f6836f5d3653",
+    "status": "pilot",
+    "reviewer": "Codex",
+    "reason": "InstallUtil runs with logging suppressed. A legitimate installer could also do this.",
+    "verdict": "SUSPICIOUS",
+    "techniques": [
+      "T1218.004"
+    ],
+    "accepted": []
+  },
+  {
+    "id": "354cd7b81b008121572c3473",
+    "status": "pilot",
+    "reviewer": "Codex",
+    "reason": "The Windows Update client specifies a nonstandard injection DLL from ProgramData.",
+    "verdict": "MALICIOUS",
+    "techniques": [
+      "T1218"
+    ],
+    "accepted": []
+  },
+  {
+    "id": "cd68b235f934be72e029c6a8",
+    "status": "pilot",
+    "reviewer": "Codex",
+    "reason": "The scheduled task command requests forced creation of a SYSTEM logon task.",
+    "verdict": "MALICIOUS",
+    "techniques": [
+      "T1053.005"
+    ],
+    "accepted": [
+      "T1059.001"
+    ]
+  },
+  {
+    "id": "450a0d675c7aa354d37bab5a",
+    "status": "pilot",
+    "reviewer": "Codex",
+    "reason": "Net lists local accounts. This also occurs during routine administration.",
+    "verdict": "SUSPICIOUS",
+    "techniques": [
+      "T1087.001"
+    ],
+    "accepted": []
+  },
+  {
+    "id": "4ddc5e5108b2516cbd0cf913",
+    "status": "pilot",
+    "reviewer": "Codex",
+    "reason": "Net queries the local Administrators group membership. Authorization is unknown.",
+    "verdict": "SUSPICIOUS",
+    "techniques": [
+      "T1069.001"
+    ],
+    "accepted": []
+  },
+  {
+    "id": "36cba6f2d06254bb795befc1",
+    "status": "pilot",
+    "reviewer": "Codex",
+    "reason": "The registry utility explicitly requests saving the SAM hive to a separate file.",
+    "verdict": "MALICIOUS",
+    "techniques": [
+      "T1003.002"
+    ],
+    "accepted": []
+  },
+  {
+    "id": "2409c89cac32b4a2c7b404f3",
+    "status": "pilot",
+    "reviewer": "Codex",
+    "reason": "Net queries domain administrator group membership. The query alone does not establish intent.",
+    "verdict": "SUSPICIOUS",
+    "techniques": [
+      "T1069.002"
+    ],
+    "accepted": []
+  },
+  {
+    "id": "712411f4f78c18447e775418",
+    "status": "pilot",
+    "reviewer": "Codex",
+    "reason": "Net requests a domain user listing. This could be ordinary directory administration.",
+    "verdict": "SUSPICIOUS",
+    "techniques": [
+      "T1087.002"
+    ],
+    "accepted": []
+  },
+  {
+    "id": "95ec29e70bfd6d3a01e1c1e5",
+    "status": "pilot",
+    "reviewer": "Codex",
+    "reason": "Control Panel loads a CPL from ProgramData. The file contents are unknown.",
+    "verdict": "SUSPICIOUS",
+    "techniques": [
+      "T1218.002"
+    ],
+    "accepted": []
+  },
+  {
+    "id": "ad225c6c3ac3dba82f8cf6b9",
+    "status": "pilot",
+    "reviewer": "Codex",
+    "reason": "A remote startup task is requested under SYSTEM with a Notepad action. This could be a lab test.",
+    "verdict": "SUSPICIOUS",
+    "techniques": [
+      "T1053.005"
+    ],
+    "accepted": []
+  },
+  {
+    "id": "ad32a35e19dfcd6cd5a079a8",
+    "status": "rejected",
+    "reviewer": "Codex",
+    "reason": "The filename exposes an ATT&CK ID and could bias technique scoring."
+  },
+  {
+    "id": "efa9cbc4d10bca5169fc49e8",
+    "status": "rejected",
+    "reviewer": "Codex",
+    "reason": "The filename exposes an ATT&CK ID and could bias technique scoring."
+  },
+  {
+    "id": "c692df0a4a50da73b78a3155",
+    "status": "rejected",
+    "reviewer": "Codex",
+    "reason": "The filename exposes an ATT&CK ID and could bias technique scoring."
+  },
+  {
+    "id": "5d4a5a22e2e527507b545d0a",
+    "status": "rejected",
+    "reviewer": "Codex",
+    "reason": "The filename exposes an ATT&CK ID and could bias technique scoring."
+  },
+  {
+    "id": "1d6661a05497ebfe88c2e9c4",
+    "status": "rejected",
+    "reviewer": "Codex",
+    "reason": "Starting Windows Update does not establish the recording's logging impairment technique."
+  },
+  {
+    "id": "08510255682b81b1dbf61612",
+    "status": "rejected",
+    "reviewer": "Codex",
+    "reason": "Reading log configuration does not demonstrate a change to the log destination."
+  },
+  {
+    "id": "ca93bf55d9e7f65c74d43f07",
+    "status": "pilot",
+    "reviewer": "Codex",
+    "verdict": "SUSPICIOUS",
+    "techniques": [
+      "T1047"
+    ],
+    "reason": "WMIC queries a remote workstation for operating system information. Routine inventory is plausible."
+  }
+]

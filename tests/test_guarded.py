@@ -265,3 +265,44 @@ def test_api_runs_the_guarded_arm_and_returns_what_it_did(client, user_factory):
     }
     assert [t["id"] for t in body["first_answer"]["techniques"]] == ["T1059.001", "T9999"]
     assert body["dropped"][0]["item"]["id"] == "T9999"
+
+
+@pytest.mark.parametrize("edge", [
+    claim("Process", PS, "spawned", "Process", "{g-0}", "e1"),
+    claim("Process", "10.0.0.5", "connected_to", "Network", PS, "e2"),
+    claim("File", PS, "dropped_by", "Process", r"C:\Temp\payload.dat", "e3"),
+])
+def test_reversed_roles_are_dropped(edge):
+    a = answer(claims=[edge])
+    violations = validate(a, EVENTS)
+    assert [v.code for v in violations] == ["claim_role"]
+    accepted, _ = enforce(a, violations, EVENTS)
+    assert not accepted.claims
+    assert accepted.confidence is None and accepted.summary == ""
+
+
+def test_changed_verdict_discards_model_conclusion():
+    a = answer("MALICIOUS", techniques=[])
+    accepted, _ = enforce(a, validate(a, EVENTS), EVENTS)
+    assert accepted.verdict == "INSUFFICIENT_EVIDENCE"
+    assert accepted.confidence is None and accepted.summary == ""
+    assert a.confidence == 0.9 and a.summary == "s"
+
+
+@pytest.mark.parametrize("techniques", [[], [("T1059.001", ["e1", "missing"])]])
+def test_exhibits_requires_surviving_technique(techniques):
+    edge = claim("Process", PS, "exhibits", "Technique", "T1059.001", "e1")
+    a = answer("BENIGN", techniques, [edge])
+    violations = validate(a, EVENTS)
+    assert "claim_technique_missing" in {v.code for v in violations}
+    accepted, _ = enforce(a, violations, EVENTS)
+    assert not accepted.claims and not accepted.techniques
+    assert validate(accepted, EVENTS) == []
+
+
+def test_adaptive_enforces_isolated_bad_edge_without_call(incident):
+    reversed_edge = claim("Process", CHAIN_CHILD, "spawned", "Process", CHAIN, "e5")
+    run = _run(incident, FakeModel(reply(claims=[SPAWNED, reversed_edge])))
+    assert run.llm_calls == 1 and run.repair_rounds == 0
+    assert json.loads(run.answer_json)["claims"] == [SPAWNED]
+    assert run.note.startswith("adaptive:")

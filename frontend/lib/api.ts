@@ -262,7 +262,7 @@ export interface Claim {
 
 export interface Answer {
   verdict: Verdict;
-  confidence: number;
+  confidence: number | null;
   techniques: TechniqueClaim[];
   claims: Claim[];
   summary: string;
@@ -337,6 +337,19 @@ export interface EvaluationScenario {
 
 /** One mode's scores over every scenario. */
 export interface EvaluationArm {
+  model_calls?: number;
+  missing_answers?: number;
+  raw_support?: { supported: number; unmatched: number; unscored: number };
+  reference_facts?: {
+    labelled_runs: number;
+    matched: number;
+    missed: number;
+    unmatched: number;
+    precision: number | null;
+    recall: number;
+    f1: number;
+  } | null;
+  vs_baseline?: Record<string, { delta: number; ci95: [number, number] | null }>;
   precision: Spread;
   recall: Spread;
   verdict_accuracy: Spread;
@@ -364,13 +377,18 @@ export interface Tally {
 
 /** One model's evaluation: every scenario run guarded, scored both ways. */
 export interface EvaluationResults {
+  otrf_status?: "pilot" | "approved";
   generated_at: string;
   model: string;
   repeats: number;
   repeats_done: number;
   /** False while the evaluation that writes the file is still running. */
   complete: boolean;
-  arms: { baseline: EvaluationArm; guarded: EvaluationArm };
+  benchmark_version?: number;
+  repair_policy?: string;
+  adaptive_skips?: number;
+  arms: { baseline: EvaluationArm; guarded: EvaluationArm } &
+    Partial<Record<"filtered" | "enforce_only" | "self_review", EvaluationArm>>;
   guardrail: {
     runs: number;
     failed_runs: number;
@@ -407,3 +425,22 @@ export interface DashboardSummary {
 export function getDashboardSummary(): Promise<DashboardSummary> {
   return apiFetch<DashboardSummary>("/api/dashboard/summary");
 }
+
+export interface LiveEvaluation {
+  state: string;
+  active: boolean;
+  can_control: boolean;
+  completed: number;
+  total: number;
+  partial: number;
+  model: string;
+  policy: string;
+  remaining_minutes?: number | null;
+  responses: number;
+  repairs: number;
+  reset: number | null;
+  limit: string | null;
+}
+export const getLiveEvaluation = () => apiFetch<LiveEvaluation>("/api/evaluation/live");
+export const controlEvaluation = (action: "pause" | "resume") =>
+  apiFetch<LiveEvaluation>(`/api/evaluation/live/${action}`, { method: "POST" });

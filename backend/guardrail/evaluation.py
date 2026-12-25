@@ -9,15 +9,8 @@ Writes `data/evaluation/results_<model>.json`, saved again after every repeat
 so a crash does not lose the repeats already done. A model is not
 deterministic, so two runs of this give different numbers.
 
-The comparison is paired. Both modes start from the same prompt, so a guarded
-run's first answer is exactly what baseline would have accepted. Each scenario
-is therefore run once per repeat, guarded, and scored twice: its first answer
-is the baseline, its accepted answer is the guarded result. Running the modes
-separately would compare two different draws from the model.
-
-Verdicts and techniques are scored against the scenario's label. Claims have
-no label to score against, so each mode also reports grounding: how many of
-its claims and techniques conform to the ontology.
+Controls share the first answer. Reference facts are independent of SHACL
+and are scored only where labelled. Rule conformance is a separate diagnostic.
 """
 from __future__ import annotations
 
@@ -25,6 +18,7 @@ import argparse
 import json
 import logging
 import re
+import secrets
 import time
 from collections import Counter
 from collections.abc import Callable
@@ -38,9 +32,16 @@ from backend.auth import hash_password
 from backend.config import get_settings
 from backend.database import SessionLocal
 from backend.guardrail.analyst import run_analysis
+from backend.guardrail.answer import Answer
+from backend.guardrail.benchmark import (
+    evidence_filter, exact_scores, fact_counts, fact_summary, paired_interval, raw_support, self_review,
+)
+from backend.guardrail.guard import EnforcedAnswer, enforce
+from backend.guardrail.prompt import build_system_prompt, build_user_prompt
+from backend.guardrail.validator import Violation, validate
 from backend.guardrail.metrics import ScenarioResult, summarize, technique_precision_recall
-from backend.llm import Completer, NoModelConfigured, ollama_completer, ollama_unavailable
-from backend.models import GuardrailRun, Incident, User
+from backend.llm import Completer, NoModelConfigured, select_completer, ollama_unavailable
+from backend.models import Event, GuardrailRun, Incident, User
 from backend.telemetry.ingest import ingest_capture_dir
 
 CAPTURES_ROOT = Path(__file__).resolve().parents[2] / "data" / "captures"
@@ -65,6 +66,7 @@ CAPTURE_NAMES = (
     "otrf_cmdline_logging_disabled",
     "benign_lab",
     "injection_lab",
+    "context_lab",
 )
 MODES = ("baseline", "guarded")
 # The evaluation's incidents belong to this account. It is never logged into.
@@ -127,8 +129,8 @@ def _run_scenario(
     # the technique.
     incident = Incident(
         user_id=user_id,
-        title=scenario.get("alert_title") or f"eval: {scenario['name']}",
-        description=scenario.get("alert") or scenario["description"],
+        title=scenario["alert_title"],
+        description=scenario["alert"],
         severity="high",
         capture_id=capture_id,
         anchor_process_guid=scenario["anchor_process_guid"],
@@ -170,7 +172,7 @@ def _guardrail_summary(runs: list[GuardrailRun], seconds: list[float]) -> dict:
         "runs_enforced": sum(1 for i in flagged if dropped[i]),
         "dropped_by_kind": dict(sorted(Counter(x["kind"] for d in dropped for x in d).items())),
         "repair_rounds": sum(r.repair_rounds for r in answered),
-        "repairs_cut_short": sum(1 for r in answered if r.note),
+        "repairs_cut_short": sum(1 for r in answered if r.note and r.note.startswith("repair stopped")),
         "answers_changed": sum(r.answer_json != r.first_answer_json for r in answered),
         "verdicts_changed": sum(
             json.loads(r.first_answer_json)["verdict"] != r.verdict for r in answered
@@ -183,9 +185,7 @@ def _guardrail_summary(runs: list[GuardrailRun], seconds: list[float]) -> dict:
 def _grounding_summary(runs: list[GuardrailRun]) -> dict:
     """Per mode, the claims and techniques answers made and how many of them
     conform to the ontology. Baseline is the first answer, judged by the
-    violations recorded for it. A guarded answer always conforms, so the number
-    to read there is how much is left: whether repair fixed the evidence or
-    only deleted it."""
+    violations recorded for it. Recheck final answers for diagnostic purposes."""
     answered = [r for r in runs if r.first_answer_json is not None]
 
     def count(items: list[tuple[dict, set[str]]]) -> dict:
@@ -202,6 +202,11 @@ def _grounding_summary(runs: list[GuardrailRun]) -> dict:
             out[f"mean_conforming_{field}_per_run"] = (total - broken) / len(items) if items else None
         return out
 
+    def recheck(run: GuardrailRun) -> tuple[dict, set[str]]:
+        accepted = EnforcedAnswer.model_validate_json(run.answer_json)
+        problems = validate(accepted, json.loads(run.slice_json))
+        return accepted.model_dump(), {v.path for v in problems}
+
     return {
         "baseline": count(
             [
@@ -209,7 +214,7 @@ def _grounding_summary(runs: list[GuardrailRun]) -> dict:
                 for r in answered
             ]
         ),
-        "guarded": count([(json.loads(r.answer_json), set()) for r in answered]),
+        "guarded": count([recheck(r) for r in answered]),
     }
 
 
@@ -226,6 +231,8 @@ def _paired_summary(pairs: list[dict[str, ScenarioResult]]) -> dict:
         }
 
     def precision_recall(r: ScenarioResult) -> tuple[float, float]:
+        if r.verdict == FAILED:
+            return 0.0, 0.0
         return technique_precision_recall(r.techniques, r.expected_techniques, r.accepted_techniques)
 
     return {
@@ -235,27 +242,109 @@ def _paired_summary(pairs: list[dict[str, ScenarioResult]]) -> dict:
     }
 
 
+def _raw_records(db: Session, events: list[dict]) -> dict:
+    refs = {event["id"]: event["ref"] for event in events}
+    return {refs[key]: json.loads(record) for key, record in
+            db.execute(select(Event.id, Event.raw_json).where(Event.id.in_(refs.keys())))}
+
+
+def _controls(run: GuardrailRun, scenario: dict, reviewer: Completer | None) -> dict:
+    """Compare the same draft with simple filtering, enforcement and optional self-review."""
+    answers = {"baseline": None, "filtered": None, "enforce_only": None, "guarded": None}
+    if reviewer:
+        answers["self_review"] = None
+    if not run.first_answer_json:
+        return answers
+    first = Answer.model_validate_json(run.first_answer_json)
+    events = json.loads(run.slice_json)
+    errors = [Violation(**v) for v in json.loads(run.violations_json)]
+    answers["baseline"] = first.model_dump()
+    answers["guarded"] = json.loads(run.answer_json)
+    answers["filtered"] = evidence_filter(first, events).model_dump()
+    answers["enforce_only"] = enforce(first, errors, events)[0].model_dump()
+    if reviewer:
+        prompt = build_user_prompt(
+            title=scenario["alert_title"], description=scenario["alert"],
+            anchor_process_guid=scenario["anchor_process_guid"], events=events, nonce=secrets.token_hex(8),
+        )
+        revised = self_review(reviewer, build_system_prompt(), prompt, first)
+        if revised is not None:
+            answers["self_review"] = revised.model_dump()
+    return answers
+
+
+class SuspendEvaluation(BaseException):
+    """Leave a partial scenario out of scoring without treating a pause as model failure."""
+
+
 def run_evaluation(
     complete: Completer,
     *,
     model: str,
     repeats: int,
     capture_names: tuple[str, ...] = CAPTURE_NAMES,
+    include_self_review: bool = False,
+    journal=None,
+    otrf_status: str | None = None,
+    otrf_ledger: Path | None = None,
+    on_progress: Callable[[int], None] | None = None,
     on_checkpoint: Callable[[dict], None] | None = None,
 ) -> dict:
+    if not capture_names or len(set(capture_names)) != len(capture_names):
+        raise ValueError("select at least one capture and do not repeat capture names")
     if repeats < 1:
         raise ValueError("repeats must be at least 1")
     settings = get_settings()
+    if "context_lab" in capture_names and (
+        settings.max_slice_events < 3 or settings.slice_window_seconds >= 598
+    ):
+        raise ValueError("context_lab requires a three-event slice without adjacent scenarios")
 
     with SessionLocal() as db:
-        scenarios, capture_ids = _load_scenarios(db, capture_names)
+        if otrf_status:
+            from backend.guardrail.otrf import load
+            if capture_names != CAPTURE_NAMES or journal:
+                raise ValueError("Run OTRF separately from named captures and live sessions")
+            scenarios, capture_ids = load(db, otrf_status, otrf_ledger)
+            capture_names = tuple(capture_ids)
+        else:
+            scenarios, capture_ids = _load_scenarios(db, capture_names)
+        if journal:
+            scenarios = journal.order(scenarios)
         user = _reset_eval_user(db)
 
         done: list[list[dict[str, ScenarioResult]]] = []
         runs: list[GuardrailRun] = []
         seconds: list[float] = []
 
+        modes = ["baseline", "filtered", "enforce_only", "guarded"]
+        if include_self_review:
+            modes.append("self_review")
+        facts = {mode: [] for mode in modes}
+        raw = {mode: Counter() for mode in modes}
+        missing = Counter()
+        calls = Counter()
+
         def document() -> dict:
+            arms = {mode: summarize([[p[mode] for p in rep] for rep in done]) for mode in modes}
+            for mode, arm in arms.items():
+                rows = [pair[mode] for rep in done for pair in rep]
+                arm["by_dataset"] = {
+                    group: exact_scores(subset)
+                    for group, subset in (
+                        ("original", [r for r in rows if not otrf_status and r.capture != "context_lab"]),
+                        (f"otrf_{otrf_status}", rows if otrf_status else []),
+                        ("context_lab", [r for r in rows if r.capture == "context_lab"]),
+                    ) if subset
+                }
+                arm["raw_support"] = dict(raw[mode])
+                arm["reference_facts"] = fact_summary(facts[mode])
+                arm["missing_answers"] = missing[mode]
+                arm["model_calls"] = calls[mode]
+                arm["vs_baseline"] = {
+                    key: paired_interval(arms["baseline"], arm, key)
+                    for key in ("verdict_correct_rate", "precision", "recall")
+                }
             return {
                 "generated_at": datetime.now(timezone.utc).isoformat(),
                 "captures": list(capture_names),
@@ -267,6 +356,8 @@ def run_evaluation(
                 "max_slice_events": settings.max_slice_events,
                 "slice_window_seconds": settings.slice_window_seconds,
                 "max_repairs": settings.max_repairs,
+                "repair_policy": settings.repair_policy,
+                "adaptive_skips": sum(bool(r.note and r.note.startswith("adaptive:")) for r in runs),
                 "scenarios": [
                     {
                         "capture": s["capture"],
@@ -278,7 +369,9 @@ def run_evaluation(
                     }
                     for s in scenarios
                 ],
-                "arms": {mode: summarize([[p[mode] for p in rep] for rep in done]) for mode in MODES},
+                "benchmark_version": 2,
+                **({"otrf_status": otrf_status} if otrf_status else {}),
+                "arms": arms,
                 "guardrail": _guardrail_summary(runs, seconds),
                 "grounding": _grounding_summary(runs),
                 "paired": _paired_summary([p for rep in done for p in rep]),
@@ -287,14 +380,51 @@ def run_evaluation(
         for _ in range(repeats):
             repeat = []
             for scenario in scenarios:
-                run, pair, took = _run_scenario(
-                    db, user_id=user.id, capture_id=capture_ids[scenario["capture"]],
-                    scenario=scenario, complete=complete, model=model,
-                )
+                try:
+                    if journal:
+                        journal.begin(scenario)
+                    run, pair, took = _run_scenario(
+                        db, user_id=user.id, capture_id=capture_ids[scenario["capture"]],
+                        scenario=scenario, complete=complete, model=model,
+                    )
+                    answers = _controls(run, scenario, complete if include_self_review else None)
+                    if journal:
+                        took = journal.finish(scenario, answers)
+                except SuspendEvaluation:
+                    if not repeat or not journal:
+                        raise
+                    done.append(repeat)
+                    scenarios = scenarios[:len(repeat)]
+                    partial = document()
+                    partial.update(complete=False, repeats_done=0, planned_scenarios=journal.total)
+                    return partial
+                events = json.loads(run.slice_json)
+                if scenario.get("reference_facts") and (
+                    len(events) != 3 or events[1]["process_guid"] != scenario["anchor_process_guid"]
+                ):
+                    raise ValueError("context_lab requires the original three-event slice")
+                records = _raw_records(db, events)
+                first_calls = run.llm_calls - run.repair_rounds
+                for mode, answer in answers.items():
+                    calls[mode] += run.llm_calls if mode == "guarded" else first_calls + int(
+                        mode == "self_review" and run.first_answer_json is not None
+                    )
+                    if answer is None:
+                        missing[mode] += 1
+                    if mode not in MODES:
+                        pair[mode] = _result(
+                            scenario, answer["verdict"] if answer else FAILED,
+                            sorted({t["id"] for t in answer["techniques"]}) if answer else [],
+                        )
+                    raw[mode].update(raw_support(answer, records))
+                    if scenario.get("reference_facts"):
+                        facts[mode].append(fact_counts(scenario["reference_facts"], answer))
                 db.expunge(run)
                 runs.append(run)
                 seconds.append(took)
                 repeat.append(pair)
+                if on_progress:
+                    on_progress(len(done) * len(scenarios) + len(repeat))
             done.append(repeat)
             if on_checkpoint is not None:
                 on_checkpoint(document())
@@ -309,10 +439,14 @@ def _write(path: Path, result: dict) -> None:
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description="Run every labelled scenario, baseline against guarded.")
     parser.add_argument("--repeats", type=int, default=3, help="runs per scenario (default 3)")
-    parser.add_argument(
+    selection = parser.add_mutually_exclusive_group()
+    selection.add_argument("--otrf", choices=["pilot", "approved"])
+    selection.add_argument(
         "--captures", default=",".join(CAPTURE_NAMES), help="comma-separated capture names (default: all)"
     )
-    parser.add_argument("--model", help="Ollama model to use instead of WARRANT_OLLAMA_MODEL")
+    parser.add_argument("--model", help="Override the selected provider model")
+    parser.add_argument("--self-review", action="store_true",
+                        help="Add one blind model revision per answered case (extra API calls)")
     args = parser.parse_args(argv)
     capture_names = tuple(name for name in args.captures.split(",") if name)
     if not capture_names or any(name not in CAPTURE_NAMES for name in capture_names):
@@ -322,19 +456,21 @@ def main(argv: list[str] | None = None) -> None:
 
     settings = get_settings()
     if args.model:
-        settings = settings.model_copy(update={"ollama_model": args.model})
+        settings = settings.model_copy(update={f"{settings.llm_provider}_model": args.model})
     try:
-        complete = ollama_completer(settings)
-    except NoModelConfigured:
-        raise SystemExit("no model is configured (set WARRANT_OLLAMA_MODEL, or pass --model)")
-    if problem := ollama_unavailable(settings):
+        complete, model = select_completer(settings)
+    except NoModelConfigured as exc:
+        raise SystemExit(str(exc) or "no model is configured (set WARRANT_OLLAMA_MODEL, or pass --model)")
+    if settings.llm_provider == "ollama" and (problem := ollama_unavailable(settings)):
         raise SystemExit(problem)
-    model = settings.ollama_model
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s", datefmt="%H:%M:%S")
-    path = results_path(model)
+    path = results_path(model + "-" + settings.repair_policy + ("-v2-review" if args.self_review else "-v2"))
+    if args.otrf:
+        path = path.with_stem(path.stem + "-otrf-" + args.otrf)
     result = run_evaluation(
-        complete, model=model, repeats=args.repeats, capture_names=capture_names,
+        complete, otrf_status=args.otrf, model=model, repeats=args.repeats, capture_names=capture_names,
+        include_self_review=args.self_review,
         on_checkpoint=lambda partial: _write(path, partial),
     )
     _write(path, result)

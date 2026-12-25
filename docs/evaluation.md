@@ -1,0 +1,227 @@
+# Warrant evaluation protocol, version 2
+
+## Run the benchmark
+
+Use a separate terminal with the backend virtual environment active. The
+evaluator resets its dedicated account, so use an isolated database.
+
+```bash
+export WARRANT_DATABASE_URL=sqlite:///./data/benchmark.db
+python -m alembic upgrade head
+python -m backend.guardrail.evaluation --captures small_lab --repeats 1
+```
+
+Omit `--captures small_lab` to run all 56 default scenarios. Use `--model`
+to override the model for the configured provider. Add `--self-review`
+for an extra request per answered scenario per repeat. The CLI writes
+reports to `data/evaluation/`. Copy reports you want to keep before
+reusing the same model and policy with a different subset.
+
+## Design
+
+Run all methods on the same model draft and evidence slice. Never include
+the scenario name, rationale, expected outcome or reference facts in the
+prompt. Only the alert, anchor and selected telemetry go to the provider.
+The alert text should be reviewed for leakage whenever a new case is added.
+
+| Method | Intervention after the first valid JSON answer |
+| --- | --- |
+| First answer | None. All methods share up to one retry for structural errors. |
+| Literal filter | Require cited events to exist and both values to appear literally. No type, direction or ATT&CK checks. Preserve the verdict. |
+| Enforcement only | Apply Warrant's deletion and verdict rules without repair. |
+| Blind self-review | With `--self-review`, ask for one revision without validation results. Count invalid or unavailable reviews as missing. |
+| Guarded | Give rule feedback for up to two rounds by default, then enforce. |
+
+Calls in each row are the estimated standalone request count, including
+shared calls. Do not add rows. Actual calls equal guarded calls plus one
+for each attempted blind review. Guarded time excludes the separate controls.
+The self-review arm is a different intervention budget, not a cost-matched
+comparison. No measured answer is substituted for another method's failure.
+
+## What to measure
+
+1. **Outcome labels.** Report exact verdict accuracy and the confusion
+   matrix by dataset. The original 32 cases and the new 24 are different
+   populations. Report them separately before pooling. "Detection" includes
+   suspicious and malicious labels and predictions. False alarm counts only a
+   benign case called malicious. Inspect the confusion matrix for other errors.
+2. **Technique accuracy.** The original macro metrics allow related
+   ATT&CK identifiers and credit correct empty lists. A failed response gets
+   zero precision and recall. Also inspect `arms.*.by_dataset.*.exact_techniques`
+   for strict micro scores using literal IDs. Optional accepted IDs are neutral.
+   Empty cases add no true positives to the strict counts.
+3. **Reference facts.** Only context_lab has predeclared reference sets.
+   Each three-event slice contains parent creation, child creation and one
+   observation. Match the cited event, directed relation and case-insensitive
+   entity aliases. Treat dropped_by as the inverse of wrote. Score entity
+   types separately through the validator. Duplicate hits never earn extra
+   credit. Micro precision is matched / (matched + unmatched), recall is
+   matched / (matched + missed), and F1 is their harmonic mean. No claims
+   means undefined precision and zero recall and F1. A missing response
+   misses all its reference facts. No annotations means no score.
+   Additional claims outside the reference set count as unmatched, even
+   when plausible. These are synthetic reference matches, not human ratings.
+4. **Direct raw evidence.** Compare observations against the cited original
+   Sysmon JSON, independently of RDF, SHACL and the normalized event fields.
+   This checks exact direction and event-specific fields for process starts,
+   network connections, module loads, process opens, writes, registry changes
+   and DNS. Count reads, authentication, injection and technique attribution
+   separately as unscored. A broader registry path may be valid but fail
+   exact matching. Report supported, unmatched and unscored counts together.
+5. **Rule diagnostics.** Revalidate the final answer instead of assuming it
+   passed. Rule conformance measures compliance only. Neither this check
+   nor the field comparisons establish the truth of free-text summaries.
+6. **Uncertainty.** Each arm reports changes from the first answer in
+   `vs_baseline`. Average repeats per scenario, then bootstrap paired scenario
+   differences with 2,000 draws and fixed seed 724. Intervals are descriptive.
+   Cases from one capture and matched synthetic pairs may be correlated.
+   A zero-width interval does not prove equivalence. Repeat at least three
+   times for model variability and report missing answers and quotas.
+
+## Interpretation and review
+
+The new capture deliberately contrasts ambiguous administration with routine
+activity. Its event fields are synthetic and command lines are abbreviated.
+The labels encode experimental judgments about missing context. Do not
+interpret them as independently adjudicated incident truth. Keep the 12
+pairs together if splitting this dataset for tuning. Freeze the evaluation
+cases before changing prompts or validation rules.
+
+For independent analyst review, randomize and blind method names. Have two
+reviewers inspect raw events and separately mark each claim supported,
+contradicted or indeterminate. Ask them to record omitted material facts,
+resolve disagreements before revealing the method and report agreement.
+This review has not been performed. Avoid claims of hallucination elimination
+or generalization from the automated checks alone.
+
+## Adaptive repair and live monitoring
+
+New guarded runs default to adaptive repair. When all remaining problems
+belong to one claim and another claim remains, Warrant drops the affected
+claim locally. It clears the original confidence and summary as with other
+enforcement. Last-claim, technique and verdict problems still go to the model.
+Set WARRANT_REPAIR_POLICY=classic to send every failing draft for repair.
+Compare policies on the same cases before claiming any accuracy or cost gain.
+
+The live runner targets the free OpenRouter Nemotron endpoint on macOS/Linux.
+Run `python -m backend.guardrail.live resume` in the repository root.
+It uses an isolated SQLite database and stores private case checkpoints,
+model responses and the pinned policy under data/evaluation/live. Keep
+this directory private. The report command replays cached responses offline.
+The runner checks for a manual pause before every new request and respects
+provider reset times. A file lock prevents overlapping runners. A local
+scheduler must invoke resume after a quota reset.
+
+The Evaluation page polls progress every 15 seconds and reports every minute.
+Scores refresh after the runner stops or completes. To enable controls,
+sign in, expand Read-only access and set WARRANT_EVALUATION_OPERATOR in
+the backend .env to the trusted account ID shown there. Restart the backend.
+Manual pause prevents scheduled starts until an operator resumes.
+
+## OTRF process review
+
+Use the project root and an active backend virtual environment. Stage the
+full pinned corpus first. The following commands use a dedicated SQLite
+database because evaluation resets the evaluation account.
+
+```bash
+python -m scripts.bulk_otrf stage
+export WARRANT_DATABASE_URL=sqlite:///./data/otrf-eval.db
+python -m alembic upgrade head
+python -m backend.guardrail.otrf generate
+python -m backend.guardrail.otrf inspect --id 22965cfbe86b2c9e17c0c5e1
+python -m backend.guardrail.otrf check --status pilot
+```
+
+Generation writes one JSON object per unique process start to
+`data/otrf/review.jsonl`. Hosts lacking a process start are omitted. The
+queue includes command lines and can contain sensitive test data. Keep it
+local. The checked-in mapping index contains only OTRF source paths,
+record IDs and technique IDs. Refresh it with `python -m scripts.otrf_metadata`
+when changing the import revision. This requires GitHub access and PyYAML.
+
+A candidate ID binds the source revision, host, normalized capture digest,
+process evidence and upstream mappings. A change requires re-review. Partial
+staging supports queue generation. For batch updates and scoring, stage every
+recording referenced by the decision ledger. Stale IDs fail closed.
+
+### Review a batch
+
+1. Group candidates by source archive. Select a representative anchor and
+   inspect the actual slice, including parent and child activity. Avoid
+   counting sibling hosts or repeated starts as independent replications.
+2. Compare the command with the recording mapping and the observed action.
+   An indicator match is a triage hint. A background process can match too.
+   Preserve ambiguous intent as suspicious. Do not infer benign activity from
+   missing evidence or assume a requested action succeeded.
+3. This workflow supports required techniques observable in the anchor's
+   process creation event. The ID must be mapped by OTRF, active on Windows
+   and compatible with any configured indicators. Retired IDs are mapped to
+   their ontology replacements. Optional accepted IDs do not earn credit.
+   Leave unsupported cases pending or reject them. The leakage checks are
+   heuristic. Inspect the full slice before using a hosted provider.
+4. Write a JSON array containing only changed decisions. Copy IDs from the
+   queue. Include a reviewer and a specific evidence rationale. Use
+   `approved` only after independent review. For example, this is a
+   provisional decision for the included pilot.
+
+```json
+[
+  {
+    "id": "22965cfbe86b2c9e17c0c5e1",
+    "status": "pilot",
+    "reviewer": "Codex",
+    "reason": "Auditpol requests an unconditional audit policy clear after multiple recording-level audit changes.",
+    "verdict": "MALICIOUS",
+    "techniques": ["T1685.001"]
+  }
+]
+```
+
+Use `rejected` with a reason for an excluded case. A batch replaces the
+entries it names in `data/review/otrf_decisions.json`. Other decisions
+are retained. Regenerate the queue after updating.
+
+```bash
+python -m backend.guardrail.otrf apply --batch tmp/decisions.json
+python -m backend.guardrail.otrf generate
+python -m backend.guardrail.otrf check --status approved
+```
+
+### Run a separate cohort
+
+The following command sends slices to the configured provider and may incur
+charges. Use the isolated database from above. Substitute `approved` for
+`pilot` once independently reviewed cases are available.
+
+```bash
+python -m backend.guardrail.evaluation --otrf pilot --repeats 1
+```
+
+Each cohort has its own result filename and dataset metrics. Neither joins
+the default 56 cases. The pilot has no benign controls and cannot estimate
+false alarms. Recordings with no suitable process anchor or mapping are
+underrepresented. Report that selection bias alongside results.
+
+## Ground truth dashboard
+
+Open **Ground truth** in the signed-in sidebar. The queue is built from staged
+captures and the decision ledger. A separate CLI generation step is optional.
+Use the status totals, search and evidence filters to narrow the queue. Choose
+a candidate and open **Evidence** to search and expand individual events.
+Switching back to **Decision** preserves the draft for that candidate.
+Changing candidates discards unsaved edits. Required techniques must match
+the recording and anchor checks. Rejections only require a rationale.
+
+The same `WARRANT_EVALUATION_OPERATOR` account that controls live evaluation
+can inspect raw evidence, edit shared decisions and run cohorts. Set it to
+the operator's user ID and restart the backend. Other accounts see queue
+summaries and run status. Use a single writer when also editing via CLI.
+
+Choose **Run evaluation** to select pilot or approved labels and one to five
+repeats. Review the configured model and total before starting. Only one
+dashboard job runs at a time. The worker uses a frozen decision snapshot
+and a separate SQLite database under the evaluation directory's `review/`
+folder. **Stop run** interrupts before the next provider request. Stopped
+runs do not publish partial results. Completed reports appear in **Evaluation**.
+The dashboard worker uses POSIX file locks and requires macOS or Linux.

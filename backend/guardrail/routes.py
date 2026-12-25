@@ -21,7 +21,7 @@ from backend.config import get_settings
 from backend.database import get_db
 from backend.guardrail.analyst import Mode, run_analysis
 from backend.incidents import IncidentNotFound, claim_run, get_owned_incident, release_run
-from backend.llm import Completer, NoModelConfigured, ollama_completer
+from backend.llm import Completer, NoModelConfigured, select_completer
 from backend.models import GuardrailRun, Incident, User
 from backend.routes.incidents import NOT_FOUND as INCIDENT_NOT_FOUND
 from backend.schemas import UtcDatetime
@@ -79,7 +79,7 @@ def get_model_selector() -> ModelSelector:
 
     def select_model() -> tuple[Completer, str]:
         settings = get_settings()
-        return ollama_completer(settings), settings.ollama_model
+        return select_completer(settings)
 
     return select_model
 
@@ -132,8 +132,8 @@ def create_run(
         raise HTTPException(status.HTTP_404_NOT_FOUND, INCIDENT_NOT_FOUND)
     try:
         complete, model = select_model()
-    except NoModelConfigured:
-        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, _NO_MODEL)
+    except NoModelConfigured as exc:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(exc) or _NO_MODEL)
     # One run per incident at a time. Committed straight away so other
     # requests see the claim while the model works.
     claimed_at = claim_run(

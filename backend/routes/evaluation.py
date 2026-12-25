@@ -30,3 +30,38 @@ def get_evaluation_results(user: User = Depends(get_current_user)) -> dict:
         if isinstance(document, dict):
             results.append(document)
     return {"results": results}
+
+
+@router.get("/live")
+def live_status(user: User = Depends(get_current_user)) -> dict:
+    from backend.guardrail.live import status
+    settings = get_settings()
+    return {**status(Path(settings.evaluation_dir) / "live"),
+            "can_control": bool(settings.evaluation_operator and settings.evaluation_operator == user.id)}
+
+
+@router.post("/live/{action}")
+def control_live(action: str, user: User = Depends(get_current_user)) -> dict:
+    import subprocess
+    import sys
+
+    from fastapi import HTTPException
+
+    settings = get_settings()
+    if not settings.evaluation_operator or settings.evaluation_operator != user.id:
+        raise HTTPException(403, "Evaluation operator access required.")
+    root = Path(settings.evaluation_dir) / "live"
+    if action not in ("pause", "resume") or not root.exists():
+        raise HTTPException(404, "No matching evaluation control.")
+    marker = root / "manual"
+    if action == "pause":
+        marker.touch()
+    else:
+        if live_status(user).get("active"):
+            raise HTTPException(409, "Wait for the current request to finish.")
+        marker.unlink(missing_ok=True)
+        if live_status(user)["state"] == "ready":
+            with (root / "runner.log").open("a") as log:
+                subprocess.Popen([sys.executable, "-m", "backend.guardrail.live", "resume"],
+                                 stdout=log, stderr=log, start_new_session=True)
+    return live_status(user)

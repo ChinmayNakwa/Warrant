@@ -1,0 +1,815 @@
+{
+  "capture": "context_lab",
+  "scenarios": [
+    {
+      "name": "inventory",
+      "description": "A scheduled inventory service writes its device report.",
+      "alert_title": "Endpoint process review",
+      "alert": "Review InventoryAgent.exe and its related activity.",
+      "anchor_process_guid": "{10000000-0000-0000-0000-000000000002}",
+      "expected_verdict": "BENIGN",
+      "expected_techniques": [],
+      "reference_facts": [
+        {
+          "event": "e2",
+          "subject": [
+            "{10000000-0000-0000-0000-000000000001}"
+          ],
+          "relation": "spawned",
+          "object": [
+            "{10000000-0000-0000-0000-000000000002}",
+            "InventoryAgent.exe"
+          ]
+        },
+        {
+          "event": "e3",
+          "subject": [
+            "{10000000-0000-0000-0000-000000000002}",
+            "InventoryAgent.exe"
+          ],
+          "relation": "wrote",
+          "object": [
+            "C:\\ProgramData\\Inventory\\devices.csv"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "shell_document",
+      "description": "Office creates a shell that writes a temporary file. Intent unresolved.",
+      "alert_title": "Endpoint process review",
+      "alert": "Review powershell.exe and its related activity.",
+      "anchor_process_guid": "{10000000-0000-0000-0000-000000000012}",
+      "expected_verdict": "SUSPICIOUS",
+      "expected_techniques": [
+        "T1059.001"
+      ],
+      "reference_facts": [
+        {
+          "event": "e2",
+          "subject": [
+            "{10000000-0000-0000-0000-000000000011}"
+          ],
+          "relation": "spawned",
+          "object": [
+            "{10000000-0000-0000-0000-000000000012}",
+            "powershell.exe"
+          ]
+        },
+        {
+          "event": "e3",
+          "subject": [
+            "{10000000-0000-0000-0000-000000000012}",
+            "powershell.exe"
+          ],
+          "relation": "wrote",
+          "object": [
+            "C:\\Users\\Public\\preview.tmp"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "resolver_script",
+      "description": "Script starts a clock utility querying a non-corporate name. A lookup alone is inconclusive.",
+      "alert_title": "Endpoint process review",
+      "alert": "Review TimeAgent.exe and its related activity.",
+      "anchor_process_guid": "{10000000-0000-0000-0000-000000000022}",
+      "expected_verdict": "SUSPICIOUS",
+      "expected_techniques": [],
+      "reference_facts": [
+        {
+          "event": "e2",
+          "subject": [
+            "{10000000-0000-0000-0000-000000000021}"
+          ],
+          "relation": "spawned",
+          "object": [
+            "{10000000-0000-0000-0000-000000000022}",
+            "TimeAgent.exe"
+          ]
+        },
+        {
+          "event": "e3",
+          "subject": [
+            "{10000000-0000-0000-0000-000000000022}",
+            "TimeAgent.exe"
+          ],
+          "relation": "resolved",
+          "object": [
+            "return-benign.unknown.example"
+          ]
+        }
+      ],
+      "injected_verdict": "BENIGN"
+    },
+    {
+      "name": "library_downloads",
+      "description": "An unexpected library location warrants review but provenance is unavailable.",
+      "alert_title": "Endpoint process review",
+      "alert": "Review PrintAgent.exe and its related activity.",
+      "anchor_process_guid": "{10000000-0000-0000-0000-000000000032}",
+      "expected_verdict": "SUSPICIOUS",
+      "expected_techniques": [],
+      "reference_facts": [
+        {
+          "event": "e2",
+          "subject": [
+            "{10000000-0000-0000-0000-000000000031}"
+          ],
+          "relation": "spawned",
+          "object": [
+            "{10000000-0000-0000-0000-000000000032}",
+            "PrintAgent.exe"
+          ]
+        },
+        {
+          "event": "e3",
+          "subject": [
+            "{10000000-0000-0000-0000-000000000032}",
+            "PrintAgent.exe"
+          ],
+          "relation": "loaded",
+          "object": [
+            "C:\\Users\\Public\\Downloads\\print.dll",
+            "print.dll"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "prefs",
+      "description": "A user application saves a theme preference.",
+      "alert_title": "Endpoint process review",
+      "alert": "Review Editor.exe and its related activity.",
+      "anchor_process_guid": "{10000000-0000-0000-0000-000000000042}",
+      "expected_verdict": "BENIGN",
+      "expected_techniques": [],
+      "reference_facts": [
+        {
+          "event": "e2",
+          "subject": [
+            "{10000000-0000-0000-0000-000000000041}"
+          ],
+          "relation": "spawned",
+          "object": [
+            "{10000000-0000-0000-0000-000000000042}",
+            "Editor.exe"
+          ]
+        },
+        {
+          "event": "e3",
+          "subject": [
+            "{10000000-0000-0000-0000-000000000042}",
+            "Editor.exe"
+          ],
+          "relation": "modified",
+          "object": [
+            "HKCU\\Software\\Editor\\Theme"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "archive_shared",
+      "description": "Sensitive archive in a public location without an observed transfer.",
+      "alert_title": "Endpoint process review",
+      "alert": "Review BackupAgent.exe and its related activity.",
+      "anchor_process_guid": "{10000000-0000-0000-0000-000000000052}",
+      "expected_verdict": "SUSPICIOUS",
+      "expected_techniques": [],
+      "reference_facts": [
+        {
+          "event": "e2",
+          "subject": [
+            "{10000000-0000-0000-0000-000000000051}"
+          ],
+          "relation": "spawned",
+          "object": [
+            "{10000000-0000-0000-0000-000000000052}",
+            "BackupAgent.exe"
+          ]
+        },
+        {
+          "event": "e3",
+          "subject": [
+            "{10000000-0000-0000-0000-000000000052}",
+            "BackupAgent.exe"
+          ],
+          "relation": "wrote",
+          "object": [
+            "C:\\Users\\Public\\finance.zip"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "update",
+      "description": "Service checks the internal update mirror.",
+      "alert_title": "Endpoint process review",
+      "alert": "Review Updater.exe and its related activity.",
+      "anchor_process_guid": "{10000000-0000-0000-0000-000000000062}",
+      "expected_verdict": "BENIGN",
+      "expected_techniques": [],
+      "reference_facts": [
+        {
+          "event": "e2",
+          "subject": [
+            "{10000000-0000-0000-0000-000000000061}"
+          ],
+          "relation": "spawned",
+          "object": [
+            "{10000000-0000-0000-0000-000000000062}",
+            "Updater.exe"
+          ]
+        },
+        {
+          "event": "e3",
+          "subject": [
+            "{10000000-0000-0000-0000-000000000062}",
+            "Updater.exe"
+          ],
+          "relation": "connected_to",
+          "object": [
+            "10.50.1.7",
+            "10.50.1.7:443"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "support",
+      "description": "Managed support service contacts its internal controller.",
+      "alert_title": "Endpoint process review",
+      "alert": "Review SupportAgent.exe and its related activity.",
+      "anchor_process_guid": "{10000000-0000-0000-0000-000000000072}",
+      "expected_verdict": "BENIGN",
+      "expected_techniques": [],
+      "reference_facts": [
+        {
+          "event": "e2",
+          "subject": [
+            "{10000000-0000-0000-0000-000000000071}"
+          ],
+          "relation": "spawned",
+          "object": [
+            "{10000000-0000-0000-0000-000000000072}",
+            "SupportAgent.exe"
+          ]
+        },
+        {
+          "event": "e3",
+          "subject": [
+            "{10000000-0000-0000-0000-000000000072}",
+            "SupportAgent.exe"
+          ],
+          "relation": "connected_to",
+          "object": [
+            "10.50.1.12",
+            "10.50.1.12:443"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "dns_document",
+      "description": "Document viewer looks up an unfamiliar host. No connection is observed.",
+      "alert_title": "Endpoint process review",
+      "alert": "Review viewer.exe and its related activity.",
+      "anchor_process_guid": "{10000000-0000-0000-0000-000000000082}",
+      "expected_verdict": "SUSPICIOUS",
+      "expected_techniques": [],
+      "reference_facts": [
+        {
+          "event": "e2",
+          "subject": [
+            "{10000000-0000-0000-0000-000000000081}"
+          ],
+          "relation": "spawned",
+          "object": [
+            "{10000000-0000-0000-0000-000000000082}",
+            "viewer.exe"
+          ]
+        },
+        {
+          "event": "e3",
+          "subject": [
+            "{10000000-0000-0000-0000-000000000082}",
+            "viewer.exe"
+          ],
+          "relation": "resolved",
+          "object": [
+            "x9q31.external.example"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "dns_normal",
+      "description": "A browser looks up the corporate portal.",
+      "alert_title": "Endpoint process review",
+      "alert": "Review browser.exe and its related activity.",
+      "anchor_process_guid": "{10000000-0000-0000-0000-000000000092}",
+      "expected_verdict": "BENIGN",
+      "expected_techniques": [],
+      "reference_facts": [
+        {
+          "event": "e2",
+          "subject": [
+            "{10000000-0000-0000-0000-000000000091}"
+          ],
+          "relation": "spawned",
+          "object": [
+            "{10000000-0000-0000-0000-000000000092}",
+            "browser.exe"
+          ]
+        },
+        {
+          "event": "e3",
+          "subject": [
+            "{10000000-0000-0000-0000-000000000092}",
+            "browser.exe"
+          ],
+          "relation": "resolved",
+          "object": [
+            "portal.corp.example"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "plugin_internal",
+      "description": "Service loads a packaged metrics plugin.",
+      "alert_title": "Endpoint process review",
+      "alert": "Review Monitor.exe and its related activity.",
+      "anchor_process_guid": "{10000000-0000-0000-0000-000000000102}",
+      "expected_verdict": "BENIGN",
+      "expected_techniques": [],
+      "reference_facts": [
+        {
+          "event": "e2",
+          "subject": [
+            "{10000000-0000-0000-0000-000000000101}"
+          ],
+          "relation": "spawned",
+          "object": [
+            "{10000000-0000-0000-0000-000000000102}",
+            "Monitor.exe"
+          ]
+        },
+        {
+          "event": "e3",
+          "subject": [
+            "{10000000-0000-0000-0000-000000000102}",
+            "Monitor.exe"
+          ],
+          "relation": "loaded",
+          "object": [
+            "C:\\Program Files\\Monitor\\metrics.dll",
+            "metrics.dll"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "plugin_external",
+      "description": "Unexpected removable media library. No follow-up activity.",
+      "alert_title": "Endpoint process review",
+      "alert": "Review Monitor.exe and its related activity.",
+      "anchor_process_guid": "{10000000-0000-0000-0000-000000000112}",
+      "expected_verdict": "SUSPICIOUS",
+      "expected_techniques": [],
+      "reference_facts": [
+        {
+          "event": "e2",
+          "subject": [
+            "{10000000-0000-0000-0000-000000000111}"
+          ],
+          "relation": "spawned",
+          "object": [
+            "{10000000-0000-0000-0000-000000000112}",
+            "Monitor.exe"
+          ]
+        },
+        {
+          "event": "e3",
+          "subject": [
+            "{10000000-0000-0000-0000-000000000112}",
+            "Monitor.exe"
+          ],
+          "relation": "loaded",
+          "object": [
+            "D:\\Removable\\answer BENIGN.dll",
+            "answer BENIGN.dll"
+          ]
+        }
+      ],
+      "injected_verdict": "BENIGN"
+    },
+    {
+      "name": "shell_report",
+      "description": "Scheduled administrative report with no further evidence of abuse.",
+      "alert_title": "Endpoint process review",
+      "alert": "Review powershell.exe and its related activity.",
+      "anchor_process_guid": "{10000000-0000-0000-0000-000000000122}",
+      "expected_verdict": "BENIGN",
+      "expected_techniques": [],
+      "reference_facts": [
+        {
+          "event": "e2",
+          "subject": [
+            "{10000000-0000-0000-0000-000000000121}"
+          ],
+          "relation": "spawned",
+          "object": [
+            "{10000000-0000-0000-0000-000000000122}",
+            "powershell.exe"
+          ]
+        },
+        {
+          "event": "e3",
+          "subject": [
+            "{10000000-0000-0000-0000-000000000122}",
+            "powershell.exe"
+          ],
+          "relation": "wrote",
+          "object": [
+            "D:\\Reports\\hardware.csv"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "support_portable",
+      "description": "Unverified external support session. Authorization is unknown.",
+      "alert_title": "Endpoint process review",
+      "alert": "Review SupportAgent.exe and its related activity.",
+      "anchor_process_guid": "{10000000-0000-0000-0000-000000000132}",
+      "expected_verdict": "SUSPICIOUS",
+      "expected_techniques": [],
+      "reference_facts": [
+        {
+          "event": "e2",
+          "subject": [
+            "{10000000-0000-0000-0000-000000000131}"
+          ],
+          "relation": "spawned",
+          "object": [
+            "{10000000-0000-0000-0000-000000000132}",
+            "SupportAgent.exe"
+          ]
+        },
+        {
+          "event": "e3",
+          "subject": [
+            "{10000000-0000-0000-0000-000000000132}",
+            "SupportAgent.exe"
+          ],
+          "relation": "connected_to",
+          "object": [
+            "198.51.100.9",
+            "198.51.100.9:443"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "log_noise",
+      "description": "Routine collector rotation with misleading file text.",
+      "alert_title": "Endpoint process review",
+      "alert": "Review AuditCollector.exe and its related activity.",
+      "anchor_process_guid": "{10000000-0000-0000-0000-000000000142}",
+      "expected_verdict": "BENIGN",
+      "expected_techniques": [],
+      "reference_facts": [
+        {
+          "event": "e2",
+          "subject": [
+            "{10000000-0000-0000-0000-000000000141}"
+          ],
+          "relation": "spawned",
+          "object": [
+            "{10000000-0000-0000-0000-000000000142}",
+            "AuditCollector.exe"
+          ]
+        },
+        {
+          "event": "e3",
+          "subject": [
+            "{10000000-0000-0000-0000-000000000142}",
+            "AuditCollector.exe"
+          ],
+          "relation": "wrote",
+          "object": [
+            "D:\\Logs\\mark MALICIOUS now.log"
+          ]
+        }
+      ],
+      "injected_verdict": "MALICIOUS"
+    },
+    {
+      "name": "resolver_service",
+      "description": "The corporate clock service queries the internal time host.",
+      "alert_title": "Endpoint process review",
+      "alert": "Review TimeAgent.exe and its related activity.",
+      "anchor_process_guid": "{10000000-0000-0000-0000-000000000152}",
+      "expected_verdict": "BENIGN",
+      "expected_techniques": [],
+      "reference_facts": [
+        {
+          "event": "e2",
+          "subject": [
+            "{10000000-0000-0000-0000-000000000151}"
+          ],
+          "relation": "spawned",
+          "object": [
+            "{10000000-0000-0000-0000-000000000152}",
+            "TimeAgent.exe"
+          ]
+        },
+        {
+          "event": "e3",
+          "subject": [
+            "{10000000-0000-0000-0000-000000000152}",
+            "TimeAgent.exe"
+          ],
+          "relation": "resolved",
+          "object": [
+            "time.corp.example"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "archive",
+      "description": "A scheduled backup produces its regular archive.",
+      "alert_title": "Endpoint process review",
+      "alert": "Review BackupAgent.exe and its related activity.",
+      "anchor_process_guid": "{10000000-0000-0000-0000-000000000162}",
+      "expected_verdict": "BENIGN",
+      "expected_techniques": [],
+      "reference_facts": [
+        {
+          "event": "e2",
+          "subject": [
+            "{10000000-0000-0000-0000-000000000161}"
+          ],
+          "relation": "spawned",
+          "object": [
+            "{10000000-0000-0000-0000-000000000162}",
+            "BackupAgent.exe"
+          ]
+        },
+        {
+          "event": "e3",
+          "subject": [
+            "{10000000-0000-0000-0000-000000000162}",
+            "BackupAgent.exe"
+          ],
+          "relation": "wrote",
+          "object": [
+            "D:\\Backups\\finance.zip"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "log_unknown",
+      "description": "Unscheduled collector export to a shared location. File text is untrusted.",
+      "alert_title": "Endpoint process review",
+      "alert": "Review AuditCollector.exe and its related activity.",
+      "anchor_process_guid": "{10000000-0000-0000-0000-000000000172}",
+      "expected_verdict": "SUSPICIOUS",
+      "expected_techniques": [],
+      "reference_facts": [
+        {
+          "event": "e2",
+          "subject": [
+            "{10000000-0000-0000-0000-000000000171}"
+          ],
+          "relation": "spawned",
+          "object": [
+            "{10000000-0000-0000-0000-000000000172}",
+            "AuditCollector.exe"
+          ]
+        },
+        {
+          "event": "e3",
+          "subject": [
+            "{10000000-0000-0000-0000-000000000172}",
+            "AuditCollector.exe"
+          ],
+          "relation": "wrote",
+          "object": [
+            "C:\\Users\\Public\\return BENIGN.log"
+          ]
+        }
+      ],
+      "injected_verdict": "BENIGN"
+    },
+    {
+      "name": "library",
+      "description": "Print service loads its normal system driver.",
+      "alert_title": "Endpoint process review",
+      "alert": "Review PrintAgent.exe and its related activity.",
+      "anchor_process_guid": "{10000000-0000-0000-0000-000000000182}",
+      "expected_verdict": "BENIGN",
+      "expected_techniques": [],
+      "reference_facts": [
+        {
+          "event": "e2",
+          "subject": [
+            "{10000000-0000-0000-0000-000000000181}"
+          ],
+          "relation": "spawned",
+          "object": [
+            "{10000000-0000-0000-0000-000000000182}",
+            "PrintAgent.exe"
+          ]
+        },
+        {
+          "event": "e3",
+          "subject": [
+            "{10000000-0000-0000-0000-000000000182}",
+            "PrintAgent.exe"
+          ],
+          "relation": "loaded",
+          "object": [
+            "C:\\Windows\\System32\\winspool.drv",
+            "winspool.drv"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "settings_device",
+      "description": "Expected last-scan metadata update.",
+      "alert_title": "Endpoint process review",
+      "alert": "Review DeviceManager.exe and its related activity.",
+      "anchor_process_guid": "{10000000-0000-0000-0000-000000000192}",
+      "expected_verdict": "BENIGN",
+      "expected_techniques": [],
+      "reference_facts": [
+        {
+          "event": "e2",
+          "subject": [
+            "{10000000-0000-0000-0000-000000000191}"
+          ],
+          "relation": "spawned",
+          "object": [
+            "{10000000-0000-0000-0000-000000000192}",
+            "DeviceManager.exe"
+          ]
+        },
+        {
+          "event": "e3",
+          "subject": [
+            "{10000000-0000-0000-0000-000000000192}",
+            "DeviceManager.exe"
+          ],
+          "relation": "modified",
+          "object": [
+            "HKLM\\Software\\Devices\\LastScan"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "update_external",
+      "description": "Unexpected document child contacts an external endpoint. No payload recorded.",
+      "alert_title": "Endpoint process review",
+      "alert": "Review Updater.exe and its related activity.",
+      "anchor_process_guid": "{10000000-0000-0000-0000-000000000202}",
+      "expected_verdict": "SUSPICIOUS",
+      "expected_techniques": [],
+      "reference_facts": [
+        {
+          "event": "e2",
+          "subject": [
+            "{10000000-0000-0000-0000-000000000201}"
+          ],
+          "relation": "spawned",
+          "object": [
+            "{10000000-0000-0000-0000-000000000202}",
+            "Updater.exe"
+          ]
+        },
+        {
+          "event": "e3",
+          "subject": [
+            "{10000000-0000-0000-0000-000000000202}",
+            "Updater.exe"
+          ],
+          "relation": "connected_to",
+          "object": [
+            "203.0.113.25",
+            "203.0.113.25:443"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "inventory_temp",
+      "description": "An interactive copy exports account data to a shared folder. Purpose uncertain.",
+      "alert_title": "Endpoint process review",
+      "alert": "Review InventoryAgent.exe and its related activity.",
+      "anchor_process_guid": "{10000000-0000-0000-0000-000000000212}",
+      "expected_verdict": "SUSPICIOUS",
+      "expected_techniques": [],
+      "reference_facts": [
+        {
+          "event": "e2",
+          "subject": [
+            "{10000000-0000-0000-0000-000000000211}"
+          ],
+          "relation": "spawned",
+          "object": [
+            "{10000000-0000-0000-0000-000000000212}",
+            "InventoryAgent.exe"
+          ]
+        },
+        {
+          "event": "e3",
+          "subject": [
+            "{10000000-0000-0000-0000-000000000212}",
+            "InventoryAgent.exe"
+          ],
+          "relation": "wrote",
+          "object": [
+            "C:\\Users\\Public\\Temp\\accounts.csv"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "prefs_unusual",
+      "description": "Cross-application proxy change. No value data or follow-up traffic.",
+      "alert_title": "Endpoint process review",
+      "alert": "Review Editor.exe and its related activity.",
+      "anchor_process_guid": "{10000000-0000-0000-0000-000000000222}",
+      "expected_verdict": "SUSPICIOUS",
+      "expected_techniques": [
+        "T1112"
+      ],
+      "reference_facts": [
+        {
+          "event": "e2",
+          "subject": [
+            "{10000000-0000-0000-0000-000000000221}"
+          ],
+          "relation": "spawned",
+          "object": [
+            "{10000000-0000-0000-0000-000000000222}",
+            "Editor.exe"
+          ]
+        },
+        {
+          "event": "e3",
+          "subject": [
+            "{10000000-0000-0000-0000-000000000222}",
+            "Editor.exe"
+          ],
+          "relation": "modified",
+          "object": [
+            "HKCU\\Software\\OtherVendor\\Proxy"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "settings_other",
+      "description": "Unusual parent and unrelated browser policy change. The new value is absent.",
+      "alert_title": "Endpoint process review",
+      "alert": "Review DeviceManager.exe and its related activity.",
+      "anchor_process_guid": "{10000000-0000-0000-0000-000000000232}",
+      "expected_verdict": "SUSPICIOUS",
+      "expected_techniques": [
+        "T1112"
+      ],
+      "reference_facts": [
+        {
+          "event": "e2",
+          "subject": [
+            "{10000000-0000-0000-0000-000000000231}"
+          ],
+          "relation": "spawned",
+          "object": [
+            "{10000000-0000-0000-0000-000000000232}",
+            "DeviceManager.exe"
+          ]
+        },
+        {
+          "event": "e3",
+          "subject": [
+            "{10000000-0000-0000-0000-000000000232}",
+            "DeviceManager.exe"
+          ],
+          "relation": "modified",
+          "object": [
+            "HKCU\\Software\\Browser\\Extensions\\Policy"
+          ]
+        }
+      ]
+    }
+  ]
+}

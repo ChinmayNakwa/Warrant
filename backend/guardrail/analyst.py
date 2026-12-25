@@ -63,6 +63,7 @@ def _repair(
     *,
     nonce: str,
     max_rounds: int,
+    adaptive: bool = False,
 ) -> tuple[Answer, list[Violation], int, str | None]:
     """Send a failing answer back with its violations, up to `max_rounds`
     times. A reply replaces the answer only if it breaks fewer rules; otherwise
@@ -70,6 +71,12 @@ def _repair(
     violations, the rounds used and a note if the loop stopped early."""
     rounds = 0
     while violations and rounds < max_rounds:
+        # An isolated bad edge can be removed without changing a supported
+        # verdict. Never bypass repair for the last claim or a technique fault.
+        paths = {v.path for v in violations}
+        if (adaptive and len(paths) == 1 and next(iter(paths)).startswith("claims[")
+                and len(answer.claims) > 1):
+            return answer, violations, rounds, "adaptive: removed one invalid claim locally"
         rounds += 1
         prompt = build_repair_prompt(user, answer, violations, nonce=nonce)
         try:
@@ -152,6 +159,7 @@ def run_analysis(
             answer, remaining, run.repair_rounds, run.note = _repair(
                 counted, system, user, answer, violations, events,
                 nonce=nonce, max_rounds=settings.max_repairs,
+                adaptive=settings.repair_policy == "adaptive",
             )
             answer, dropped = enforce(answer, remaining, events)
             run.dropped_json = json.dumps(dropped)

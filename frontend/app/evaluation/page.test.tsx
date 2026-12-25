@@ -19,7 +19,7 @@ vi.mock("@/lib/useRequireAuth", () => ({
 
 vi.mock("@/lib/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/api")>();
-  return { ...actual, getEvaluationResults: vi.fn() };
+  return { ...actual, getLiveEvaluation: async () => ({state: "inactive"}), getEvaluationResults: vi.fn() };
 });
 
 // The chart needs a real layout to draw. The stub prints its props, so the
@@ -102,6 +102,17 @@ const RESULT: EvaluationResults = {
 describe("EvaluationPage", () => {
   beforeEach(() => vi.clearAllMocks());
 
+  it("reports independent evidence and competing methods for version 2", async () => {
+    const scored = { ...RESULT.arms.baseline, raw_support: { supported: 4, unmatched: 2, unscored: 3 },
+      reference_facts: { labelled_runs: 24, precision: 0.4, recall: 0.5, f1: 0.44 } };
+    (getEvaluationResults as Mock).mockResolvedValue([{ ...RESULT, benchmark_version: 2,
+      arms: { ...RESULT.arms, baseline: scored, filtered: scored, enforce_only: scored, self_review: scored } }]);
+    render(<EvaluationPage />);
+    const table = await screen.findByRole("table", { name: "Competing methods" });
+    expect(within(table).getByRole("row", { name: /Blind self-review/ })).toHaveTextContent("4 / 6");
+    expect(screen.getByText(/Fact scores cover 24/)).toBeInTheDocument();
+  });
+
   it("shows the backend's numbers for both modes without rescoring them", async () => {
     (getEvaluationResults as Mock).mockResolvedValue([RESULT]);
     render(<EvaluationPage />);
@@ -131,7 +142,7 @@ describe("EvaluationPage", () => {
     render(<EvaluationPage />);
 
     expect(await screen.findByText("gpt-oss:120b")).toBeInTheDocument();
-    expect(screen.getByText(/1 scenarios, 2 of 3 repeats/)).toHaveTextContent("still running");
+    expect(screen.getByText(/1 scenarios, 2 of 3 repeats/)).toHaveTextContent("partial snapshot");
     expect(screen.getByText("Runs whose first answer broke a rule").nextSibling).toHaveTextContent("21");
     expect(screen.getByText("value_not_in_event").nextSibling).toHaveTextContent("42");
     expect(screen.getByText("Precision: 11 better, 2 worse, 21 same")).toBeInTheDocument();

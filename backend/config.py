@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from functools import lru_cache
+from typing import Literal
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -26,7 +27,14 @@ class Settings(BaseSettings):
     refresh_cookie_name: str = "warrant_refresh"
     cookie_secure: bool = False  # True in production over HTTPS
 
-    # The model, served by Ollama. Leave the model unset and runs answer 503.
+    llm_provider: Literal["ollama", "openrouter", "groq"] = "ollama"
+    llm_timeout_seconds: float = 300.0
+    openrouter_model: str = "openai/gpt-oss-120b:free"
+    openrouter_api_key: str = ""
+    groq_model: str = "openai/gpt-oss-120b"
+    groq_api_key: str = ""
+
+    # Ollama. Leave the model unset and runs answer 503.
     # For Ollama's hosted API set the base URL to https://ollama.com and a key.
     ollama_model: str | None = None
     ollama_base_url: str = "http://localhost:11434"
@@ -43,6 +51,8 @@ class Settings(BaseSettings):
     # Guarded mode: how often a failing answer goes back to the model before
     # whatever is still wrong is removed
     max_repairs: int = 2
+    repair_policy: Literal["classic", "adaptive"] = "adaptive"
+    evaluation_operator: str = ""
     # One run per incident at a time. A claim left behind by a server killed
     # mid-run expires after this long.
     run_claim_ttl_seconds: int = 15 * 60

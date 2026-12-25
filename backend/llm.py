@@ -99,3 +99,70 @@ def ollama_unavailable(settings: Settings) -> str | None:
     if wanted not in names and f"{wanted}:latest" not in names:
         return f"Ollama model {wanted} is not available at {settings.ollama_base_url}"
     return None
+
+
+def select_completer(settings: Settings, *, observe=None) -> tuple[Completer, str]:
+    """Pin the provider and model for the entire run, including repairs."""
+    provider = settings.llm_provider
+    if provider == "ollama":
+        return ollama_completer(settings), settings.ollama_model or ""
+    if provider == "groq":
+        url = "https://api.groq.com/openai/v1/chat/completions"
+        model, key = settings.groq_model, settings.groq_api_key
+        limit = "max_completion_tokens"
+    else:
+        url = "https://openrouter.ai/api/v1/chat/completions"
+        model, key = settings.openrouter_model, settings.openrouter_api_key
+        limit = "max_tokens"
+    model = model.strip()
+    key = key.strip()
+    if not model or not key:
+        raise NoModelConfigured(
+            f"Set WARRANT_{provider.upper()}_MODEL and WARRANT_{provider.upper()}_API_KEY."
+        )
+
+    def complete(system: str, user: str) -> str:
+        try:
+            response = httpx.post(
+                url,
+                headers={"Authorization": f"Bearer {key}"},
+                json={
+                    "model": model,
+                    "messages": [
+                        {"role": "system", "content": system},
+                        {"role": "user", "content": user},
+                    ],
+                    "response_format": {"type": "json_object"},
+                    limit: settings.max_reply_tokens,
+                    "stream": False,
+                },
+                timeout=settings.llm_timeout_seconds,
+            )
+        except httpx.TimeoutException as exc:
+            raise ModelError(f"{provider} timed out") from exc
+        except httpx.HTTPError as exc:
+            raise ModelError(f"could not reach {provider}") from exc
+        if observe:
+            observe(response)
+        if response.status_code in (401, 403):
+            raise ModelError(f"{provider} denied access. Check the API key and model permissions.")
+        if response.status_code == 404:
+            raise ModelError(f"{provider} found no matching endpoint (HTTP 404). Check model availability and routing settings.")
+        if response.status_code == 429:
+            raise ModelError(f"{provider} rate limit or quota reached")
+        if response.status_code != 200:
+            raise ModelError(f"{provider} returned HTTP {response.status_code}")
+        try:
+            choice = response.json()["choices"][0]
+            if choice.get("finish_reason") == "length":
+                raise ModelError("the model's reply was cut off before it finished")
+            if choice.get("finish_reason") != "stop":
+                raise ModelError(f"{provider} did not complete the reply")
+            content = choice["message"]["content"]
+        except (ValueError, KeyError, IndexError, TypeError, AttributeError) as exc:
+            raise ModelError(f"{provider} returned an invalid response") from exc
+        if not isinstance(content, str) or not content.strip():
+            raise ModelError(f"{provider} returned an empty reply")
+        return content
+
+    return complete, f"{provider}/{model}"

@@ -28,3 +28,6 @@ tmp/
 Thumbs.db
 .idea/
 .vscode/
+
+# Unreviewed OTRF downloads
+data/otrf/

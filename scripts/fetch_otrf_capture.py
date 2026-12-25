@@ -47,17 +47,17 @@ def dataset_url(dataset: str) -> str:
     )
 
 
-def adapt_zip(data: bytes, *, source: str) -> tuple[list[str], Counter, Counter]:
+def adapt_zip(data: bytes, *, source: str, include_host: bool = False) -> tuple[list[str], Counter, Counter]:
     """(adapted lines in time order, hostnames of the kept records, drop counts)."""
     kept: list[tuple[str, str]] = []
     hosts: Counter = Counter()
     counts: Counter = Counter()
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        if sum(m.file_size for m in archive.infolist()) > MAX_MEMBER_BYTES:
+            raise ValueError("Archive exceeds decompression limit")
         for member in archive.infolist():
             if member.is_dir():
                 continue
-            if member.file_size > MAX_MEMBER_BYTES:
-                raise SystemExit(f"a member of the zip is {member.file_size} bytes; refusing to read it")
             for raw in archive.read(member).decode("utf-8", errors="replace").splitlines():
                 raw = raw.strip()
                 if not raw:
@@ -72,7 +72,10 @@ def adapt_zip(data: bytes, *, source: str) -> tuple[list[str], Counter, Counter]
                     counts["dropped"] += 1
                     continue
                 counts["kept"] += 1
-                hosts[str(record.get("Hostname") or "unknown")] += 1
+                host = str(record.get("Hostname") or "unknown")
+                hosts[host] += 1
+                if include_host:
+                    adapted["System"]["Computer"] = host
                 kept.append((adapted["EventData"].get("UtcTime", ""), json.dumps(adapted, sort_keys=True)))
     # Time order, then the line itself, so the file does not depend on the
     # order the export happened to list its records in.
@@ -80,15 +83,24 @@ def adapt_zip(data: bytes, *, source: str) -> tuple[list[str], Counter, Counter]
     return [line for _, line in kept], hosts, counts
 
 
+class NoTelemetry(ValueError):
+    pass
+
+
 def build_capture(dataset: str, name: str, data: bytes) -> dict:
     title = dataset.rsplit("/", 1)[-1]
     lines, hosts, counts = adapt_zip(data, source=f"{title} (OTRF Security-Datasets, MIT)")
     if not lines:
-        raise SystemExit(f"{dataset}: no Sysmon records of a kind that is kept")
+        raise NoTelemetry(f"{dataset}: no Sysmon records of a kind that is kept")
+    return write_capture(CAPTURES_ROOT, dataset, name, data, lines, hosts, counts)
+
+
+def write_capture(root, dataset, name, data, lines, hosts, counts):
+    title = dataset.rsplit("/", 1)[-1]
     # Byte-identical log lines are one event once ingested, so one is written.
     lines = list(dict.fromkeys(lines))
 
-    out_dir = CAPTURES_ROOT / name
+    out_dir = root / name
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / "events.jsonl").write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
 

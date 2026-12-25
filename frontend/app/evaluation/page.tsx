@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 
+import { LivePanel } from "./LivePanel";
 import { PageHeader, PageShell } from "@/components/PageShell";
 import { Reveal, Skeleton } from "@/components/motion";
 import { PrecisionRecallChart } from "@/components/charts/PrecisionRecallChart";
@@ -130,6 +131,63 @@ function Verdicts({ verdicts, correct }: { verdicts: string[]; correct: boolean[
   );
 }
 
+const methods = {
+  baseline: "First answer",
+  filtered: "Literal filter",
+  enforce_only: "Enforcement only",
+  self_review: "Blind self-review",
+  guarded: "Guarded",
+};
+
+function Benchmark({ result }: { result: EvaluationResults }) {
+  const labelled = result.arms.baseline.reference_facts?.labelled_runs;
+  const interval = result.arms.guarded.vs_baseline?.precision.ci95;
+  return (
+    <Reveal className={`${CARD} overflow-x-auto`}>
+      <h3 className={HEADING}>Competing methods</h3>
+      <table className="w-full text-left" aria-label="Competing methods">
+        <thead><tr>
+          {["Method", "Verdict accuracy", "Technique precision", "Technique recall",
+            "Raw matches", "Unscored", "Fact precision", "Fact recall", "Fact F1",
+            "Missing answers", "Calls"].map(label => <th className={TH} key={label}>{label}</th>)}
+        </tr></thead>
+        <tbody>
+          {(Object.keys(methods) as (keyof typeof methods)[]).map(key => {
+            const arm = result.arms[key];
+            if (!arm) return null;
+            const facts = arm.reference_facts;
+            const raw = arm.raw_support;
+            return (
+              <tr key={key}>
+                <th className={TD} scope="row">{methods[key]}</th>
+                <td className={TD}>{spread(arm.verdict_accuracy)}</td>
+                <td className={TD}>{spread(arm.precision)}</td>
+                <td className={TD}>{spread(arm.recall)}</td>
+                <td className={TD}>{raw ? `${raw.supported} / ${raw.supported + raw.unmatched}` : "—"}</td>
+                <td className={TD}>{raw?.unscored ?? "—"}</td>
+                <td className={TD}>{facts?.precision == null ? "—" : pct(facts.precision)}</td>
+                <td className={TD}>{facts ? pct(facts.recall) : "—"}</td>
+                <td className={TD}>{facts ? pct(facts.f1) : "—"}</td>
+                <td className={TD}>{arm.missing_answers}</td>
+                <td className={TD}>{arm.model_calls}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      <p className="mt-3 text-sm text-ink-muted">
+        Raw matches count exact observations in the cited Sysmon records. Interpretive claims are unscored.
+        {" "}{labelled ? `Fact scores cover ${labelled} labelled runs including repeats.` : "No reference facts in this sample."}
+        {" "}Calls estimate each method run separately.
+      </p>
+      {interval && <p className="mt-2 text-sm text-ink-muted">
+        Guarded technique precision change vs first answer, 95% paired bootstrap interval
+        {" "}{(interval[0] * 100).toFixed(2)} to {(interval[1] * 100).toFixed(2)} percentage points.
+      </p>}
+    </Reveal>
+  );
+}
+
 function ModelResults({ result }: { result: EvaluationResults }) {
   const { baseline, guarded } = result.arms;
   const g = result.guardrail;
@@ -139,12 +197,16 @@ function ModelResults({ result }: { result: EvaluationResults }) {
     <section className="flex flex-col gap-4" data-testid={`results-${result.model}`}>
       <header className="flex flex-col gap-1">
         <h2 className="text-lg font-semibold text-ink">{result.model}</h2>
+        {result.otrf_status && <span className="text-sm font-medium text-accent">OTRF · {result.otrf_status}</span>}
         <p className="text-sm text-ink-muted">
           {baseline.scenarios.length} scenarios, {result.repeats_done} of {result.repeats} repeats, generated{" "}
           {new Date(result.generated_at).toLocaleString()}
-          {!result.complete && " — still running"}
+          {!result.complete && " — partial snapshot"}
+          {result.repair_policy && ` · ${result.repair_policy} repair`}
+          {result.repair_policy === "adaptive" && ` · ${result.adaptive_skips ?? 0} local corrections`}
         </p>
       </header>
+      {result.benchmark_version === 2 && <Benchmark result={result} />}
 
       <Reveal className={`${CARD} overflow-x-auto`}>
         <ComparisonTable result={result} />
@@ -229,9 +291,12 @@ export default function EvaluationPage() {
 
   useEffect(() => {
     if (status !== "authenticated") return;
-    getEvaluationResults()
-      .then(setResults)
+    const refresh = () => getEvaluationResults()
+      .then(data => { setResults(data); setLoadError(null); })
       .catch((err) => setLoadError(err instanceof ApiError ? err.detail : "Failed to load the evaluation."));
+    void refresh();
+    const timer = setInterval(refresh, 60000);
+    return () => clearInterval(timer);
   }, [status]);
 
   if (status !== "authenticated" || !user) {
@@ -243,8 +308,9 @@ export default function EvaluationPage() {
       <PageShell>
         <PageHeader
           title="Evaluation"
-          description="Every labelled scenario is run in guarded mode and scored twice: the model's first answer is the baseline, the answer left after the check is the guarded result."
+          description="Compare the same first answer across methods. Rule compliance, direct evidence and labelled outcomes are measured separately."
         />
+        <LivePanel userId={user.id} />
         {loadError && (
           <p role="alert" className="text-sm text-red-600 dark:text-red-400">
             {loadError}
@@ -265,7 +331,7 @@ export default function EvaluationPage() {
             results.
           </p>
         )}
-        {results?.map((result) => <ModelResults key={result.model} result={result} />)}
+        {results?.map((result) => <ModelResults key={`${result.model}-${result.generated_at}`} result={result} />)}
       </PageShell>
     </div>
   );

@@ -106,6 +106,7 @@ def summarize(repeats: list[list[ScenarioResult]]) -> dict:
 
     scored = [
         [
+            (r, 0.0, 0.0) if r.verdict == "FAILED" else
             (r, *technique_precision_recall(r.techniques, r.expected_techniques, r.accepted_techniques))
             for r in repeat
         ]

@@ -18,7 +18,7 @@ from pyshacl import validate as shacl_validate
 from rdflib import RDF, Graph, Literal, URIRef
 from rdflib.namespace import SH
 
-from backend.guardrail.answer import Answer
+from backend.guardrail.answer import Answer, Claim
 from backend.guardrail.ontology import (
     WR,
     WRS,
@@ -81,6 +81,32 @@ def _event_values(event: dict[str, Any]) -> set[str]:
     for depth in range(_MIN_PATH_DEPTH, len(parts)):
         values.add("\\".join(parts[:depth]))
     return {str(v) for v in values if v}
+
+
+def _roles_match(claim: Claim, event: dict[str, Any]) -> bool:
+    """Check direction after SHACL has checked types, event kind and membership."""
+    def matches(value: str, *fields: str) -> bool:
+        subset = {field: event.get(field) for field in fields}
+        subset["event_type"] = event.get("event_type")
+        return any(_key(v) == _key(value) for v in _event_values(subset))
+
+    process = ("process_guid", "image")
+    relation = claim.relation
+    if relation == "spawned":
+        return matches(claim.subject, "parent_process_guid") and matches(claim.object, *process)
+    if relation == "dropped_by":
+        return matches(claim.subject, "target_object") and matches(claim.object, *process)
+    if not matches(claim.subject, *process):
+        return False
+    if relation == "exhibits":
+        return True  # Checked against the surviving technique citations below.
+    if relation in ("accessed", "injected_into"):
+        return matches(claim.object, "target_process_guid", "target_object")
+    if relation == "authenticated_as":
+        return matches(claim.object, "actor_user")
+    if relation == "connected_to":
+        return matches(claim.object, "dest_ip", "dest_port")
+    return matches(claim.object, "target_object")
 
 
 def _event_texts(event: dict[str, Any]) -> set[str]:
@@ -187,6 +213,26 @@ def validate(answer: Answer, events: list[dict[str, Any]]) -> list[Violation]:
     for result in results.subjects(RDF.type, SH.ValidationResult):
         code = str(results.value(result, SH.sourceShape)).removeprefix(str(WRS))
         found.add((paths[results.value(result, SH.focusNode)], code))
+    # Only a technique that will survive enforcement can support an exhibits edge.
+    invalid = {path for path, _ in found}
+    citations = {
+        (technique.id, ref)
+        for i, technique in enumerate(answer.techniques)
+        if f"techniques[{i}]" not in invalid
+        for ref in technique.events
+    }
+    by_ref = {event["ref"]: event for event in events}
+    messages = {**messages,
+                "claim_role": "use the correct source and target fields for this relation",
+                "claim_technique_missing": "exhibits needs a valid listed technique citing this event"}
+    for i, claim in enumerate(answer.claims):
+        path = f"claims[{i}]"
+        if path in invalid:
+            continue
+        if not _roles_match(claim, by_ref[claim.event]):
+            found.add((path, "claim_role"))
+        if claim.relation == "exhibits" and (claim.object.strip(), claim.event) not in citations:
+            found.add((path, "claim_technique_missing"))
     return [
         Violation(code, path, messages[code] + _detail(code, answer, path))
         for path, code in sorted(found, key=lambda pc: (_order(pc[0]), pc[1]))

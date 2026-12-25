@@ -36,6 +36,11 @@ def build_repair_prompt(user_prompt: str, answer: Answer, violations: list[Viola
     )
 
 
+class EnforcedAnswer(Answer):
+    """Confidence is unavailable when enforcement changed the model output."""
+    confidence: float | None
+
+
 def enforce(
     answer: Answer, violations: list[Violation], events: list[dict[str, Any]]
 ) -> tuple[Answer, list[dict[str, Any]]]:
@@ -72,4 +77,6 @@ def enforce(
         accepted = accepted.model_copy(
             update={"verdict": "SUSPICIOUS" if anything_left else "INSUFFICIENT_EVIDENCE"}
         )
+    if dropped:
+        accepted = EnforcedAnswer(**{**accepted.model_dump(), "confidence": None, "summary": ""})
     return accepted, dropped
