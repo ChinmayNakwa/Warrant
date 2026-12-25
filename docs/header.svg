@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 300" width="1200" height="300" role="img" aria-labelledby="title desc">
+  <title id="title">Warrant</title>
+  <desc id="desc">A Sysmon process event supports one claim. A second claim lacks evidence and is removed.</desc>
+  <defs>
+    <pattern id="dots" width="20" height="20" patternUnits="userSpaceOnUse">
+      <circle cx="10" cy="10" r="1" fill="#414143"/>
+    </pattern>
+    <linearGradient id="fade"><stop stop-color="#121211"/><stop offset="1" stop-color="#121211" stop-opacity="0"/></linearGradient>
+  </defs>
+  <rect width="1200" height="300" rx="18" fill="#121211"/>
+  <rect width="1200" height="300" rx="18" fill="url(#dots)"/>
+  <rect width="800" height="300" rx="18" fill="url(#fade)"/>
+  <g font-family="Arial, Helvetica, sans-serif">
+    <text x="59" y="146" font-size="88" font-weight="700" letter-spacing="-4" fill="#f6f5f1">Warrant</text>
+    <text x="64" y="196" font-size="25" fill="#c7c6bf">Check AI claims against Sysmon events.</text>
+    <g fill="none" stroke-width="2.5">
+      <path d="M773 150 C845 150 823 84 907 84" stroke="#83b9ff"/>
+      <path d="M773 150 C845 150 823 216 907 216" stroke="#ef9c93" stroke-dasharray="6 6"/>
+    </g>
+    <rect x="570" y="107" width="205" height="86" rx="12" fill="#1b2027" stroke="#48709d"/>
+    <g font-family="monospace" font-size="15" letter-spacing="1.6">
+      <text x="591" y="137" fill="#96c3ff">SYSMON · 1</text>
+      <text x="591" y="169" fill="#fafafa" font-size="20" letter-spacing="0">Process start</text>
+    </g>
+    <circle cx="775" cy="150" r="5" fill="#94c3ff"/>
+    <rect x="905" y="51" width="235" height="66" rx="12" fill="#182839" stroke="#48709d"/>
+    <rect x="905" y="183" width="235" height="66" rx="12" fill="#2b1d1e" stroke="#925956" stroke-dasharray="5 4"/>
+    <g fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M929 84l7 7 14-15" stroke="#94c3ff"/>
+      <path d="M930 208l16 16m0-16-16 16" stroke="#ffaaa2"/>
+    </g>
+    <text x="969" y="92" fill="#c5dfff" font-size="23">Supported</text>
+    <text x="969" y="224" fill="#ffbcb4" font-size="23">Removed</text>
+  </g>
+</svg>

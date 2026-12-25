@@ -1,8 +1,6 @@
-# Warrant
+![Warrant — Check AI claims against Sysmon events](docs/header.svg)
 
 Warrant checks an AI incident report against Windows Sysmon events. It shows which claims have evidence, which ones the model corrected, and which ones Warrant removed.
-
-![Warrant’s evidence graph shows a removed claim as a dashed edge](docs/screenshots/landing-graph.png)
 
 ## How it works
 
@@ -20,7 +18,7 @@ flowchart LR
 
 **Baseline** keeps the first answer. **Guarded** removes unsupported claims and techniques after repair and adjusts the verdict if needed. Both start from the same draft during evaluation.
 
-[Landing page](docs/screenshots/landing.png) · [Guarded incident](docs/screenshots/run-page.png) · [Explore the validation rules](docs/reference.md#validation-rules)
+[Evidence graph](docs/screenshots/landing-graph.png) · [Landing page](docs/screenshots/landing.png) · [Guarded incident](docs/screenshots/run-page.png) · [Explore the validation rules](docs/reference.md#validation-rules)
 
 ## Quick start
 
