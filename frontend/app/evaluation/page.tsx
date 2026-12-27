@@ -206,6 +206,15 @@ function ModelResults({ result }: { result: EvaluationResults }) {
           {result.repair_policy === "adaptive" && ` · ${result.adaptive_skips ?? 0} local corrections`}
         </p>
       </header>
+      {result.usage && result.experiment && <details className={CARD + " text-sm"}>
+        <summary className="cursor-pointer font-medium">
+          Experiment {result.experiment.fingerprint.slice(0, 12)} · {result.usage.requests} calls · {result.usage.seconds.toFixed(1)}s
+        </summary>
+        <p className="mt-3">Reported tokens · {result.usage.input_tokens ?? "unknown"} input · {result.usage.output_tokens ?? "unknown"} output</p>
+        <p>{Object.entries(result.usage.outcomes).map(([key, n]) => n + " " + key).join(" · ")}</p>
+        <p className="mt-2 break-all font-mono text-xs">Prompts · {result.experiment.prompts}</p>
+        <p className="break-all font-mono text-xs">Ontology · {result.experiment.ontology}</p>
+      </details>}
       {result.benchmark_version === 2 && <Benchmark result={result} />}
 
       <Reveal className={`${CARD} overflow-x-auto`}>

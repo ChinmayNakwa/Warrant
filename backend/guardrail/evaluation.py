@@ -22,6 +22,7 @@ import secrets
 import time
 from collections import Counter
 from collections.abc import Callable
+from contextlib import ExitStack
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -32,6 +33,7 @@ from backend.auth import hash_password
 from backend.config import get_settings
 from backend.database import SessionLocal
 from backend.guardrail.analyst import run_analysis
+from backend.guardrail import experiment
 from backend.guardrail.answer import Answer
 from backend.guardrail.benchmark import (
     evidence_filter, exact_scores, fact_counts, fact_summary, paired_interval, raw_support, self_review,
@@ -303,14 +305,27 @@ def run_evaluation(
     with SessionLocal() as db:
         if otrf_status:
             from backend.guardrail.otrf import load
-            if capture_names != CAPTURE_NAMES or journal:
-                raise ValueError("Run OTRF separately from named captures and live sessions")
+            if capture_names != CAPTURE_NAMES:
+                raise ValueError("Run OTRF separately from named captures")
             scenarios, capture_ids = load(db, otrf_status, otrf_ledger)
             capture_names = tuple(capture_ids)
         else:
             scenarios, capture_ids = _load_scenarios(db, capture_names)
+        config = experiment.manifest(db, capture_ids, scenarios, model, repeats, include_self_review, otrf_status)
+        call_records = []
         if journal:
+            journal.bind(config)
             scenarios = journal.order(scenarios)
+            call_records = journal.records
+        else:
+            request = complete
+
+            def measured(system, prompt):
+                item = experiment.measure(request, system, prompt)
+                call_records.append({k: v for k, v in item.items() if k not in ("text", "error")})
+                return experiment.reply(item)
+
+            complete = measured
         user = _reset_eval_user(db)
 
         done: list[list[dict[str, ScenarioResult]]] = []
@@ -370,6 +385,8 @@ def run_evaluation(
                     for s in scenarios
                 ],
                 "benchmark_version": 2,
+                "experiment": config,
+                "usage": experiment.summary(call_records),
                 **({"otrf_status": otrf_status} if otrf_status else {}),
                 "arms": arms,
                 "guardrail": _guardrail_summary(runs, seconds),
@@ -377,7 +394,9 @@ def run_evaluation(
                 "paired": _paired_summary([p for rep in done for p in rep]),
             }
 
-        for _ in range(repeats):
+        for repeat_index in range(repeats):
+            if journal:
+                journal.repeat = repeat_index
             repeat = []
             for scenario in scenarios:
                 try:
@@ -390,8 +409,8 @@ def run_evaluation(
                     answers = _controls(run, scenario, complete if include_self_review else None)
                     if journal:
                         took = journal.finish(scenario, answers)
-                except SuspendEvaluation:
-                    if not repeat or not journal:
+                except SuspendEvaluation as exc:
+                    if exc.args or not repeat or not journal or not journal.partial or repeats != 1:
                         raise
                     done.append(repeat)
                     scenarios = scenarios[:len(repeat)]
@@ -433,7 +452,8 @@ def run_evaluation(
 
 def _write(path: Path, result: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(result, indent=2, sort_keys=True), encoding="utf-8")
+    from backend.guardrail.live import save
+    save(path, result)
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -444,6 +464,7 @@ def main(argv: list[str] | None = None) -> None:
     selection.add_argument(
         "--captures", default=",".join(CAPTURE_NAMES), help="comma-separated capture names (default: all)"
     )
+    parser.add_argument("--checkpoint", help="Save or resume a named experiment in the evaluation directory")
     parser.add_argument("--model", help="Override the selected provider model")
     parser.add_argument("--self-review", action="store_true",
                         help="Add one blind model revision per answered case (extra API calls)")
@@ -454,11 +475,35 @@ def main(argv: list[str] | None = None) -> None:
     if args.repeats < 1:
         parser.error("--repeats must be at least 1")
 
+    with ExitStack() as stack:
+        _run_cli(args, parser, capture_names, stack)
+
+
+def _run_cli(args, parser, capture_names, stack):
     settings = get_settings()
     if args.model:
         settings = settings.model_copy(update={f"{settings.llm_provider}_model": args.model})
+    journal = None
+    if args.checkpoint:
+        import fcntl
+        from backend.guardrail.live import Journal, quota
+        if not re.fullmatch(r"[a-zA-Z0-9_-]{1,64}", args.checkpoint):
+            parser.error("Use a short checkpoint name with letters, digits, underscores or hyphens.")
+        root = Path(settings.evaluation_dir) / "checkpoints" / args.checkpoint
+        root.mkdir(parents=True, exist_ok=True)
+        lock = stack.enter_context((root / "lock").open("a"))
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            parser.error("This checkpoint is already running.")
+        reset, _ = quota(root)
+        if reset and reset > time.time():
+            parser.error(f"Provider quota resets at {datetime.fromtimestamp(reset, timezone.utc)}")
+        (root / "pause").unlink(missing_ok=True)
+        journal = Journal(root, partial=False)
+
     try:
-        complete, model = select_completer(settings)
+        complete, model = select_completer(settings, observe=journal.observe if journal else None)
     except NoModelConfigured as exc:
         raise SystemExit(str(exc) or "no model is configured (set WARRANT_OLLAMA_MODEL, or pass --model)")
     if settings.llm_provider == "ollama" and (problem := ollama_unavailable(settings)):
@@ -468,11 +513,17 @@ def main(argv: list[str] | None = None) -> None:
     path = results_path(model + "-" + settings.repair_policy + ("-v2-review" if args.self_review else "-v2"))
     if args.otrf:
         path = path.with_stem(path.stem + "-otrf-" + args.otrf)
-    result = run_evaluation(
-        complete, otrf_status=args.otrf, model=model, repeats=args.repeats, capture_names=capture_names,
-        include_self_review=args.self_review,
-        on_checkpoint=lambda partial: _write(path, partial),
-    )
+    if journal:
+        journal.request = complete
+        path = path.with_stem(path.stem + "-" + args.checkpoint)
+    try:
+        result = run_evaluation(
+            journal or complete, journal=journal, otrf_status=args.otrf, model=model,
+            repeats=args.repeats, capture_names=capture_names, include_self_review=args.self_review,
+            on_checkpoint=lambda partial: _write(path, partial),
+        )
+    except SuspendEvaluation as exc:
+        raise SystemExit(str(exc) or "Evaluation paused. Check provider access or quota and rerun to resume.")
     _write(path, result)
     print(
         f"wrote {path} ({model}: {len(result['scenarios'])} scenarios x "

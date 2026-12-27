@@ -3,6 +3,7 @@ from (system prompt, user prompt) to the reply text."""
 from __future__ import annotations
 
 import logging
+from contextvars import ContextVar
 from typing import Callable
 
 import httpx
@@ -19,6 +20,36 @@ class ModelError(Exception):
     safe to store and show."""
 
 
+class TruncatedReply(ModelError):
+    def __init__(self):
+        super().__init__("the model's reply was cut off before it finished")
+
+
+response_metadata: ContextVar[dict | None] = ContextVar("response_metadata", default=None)
+
+
+def _body(response, provider):
+    try:
+        body = response.json()
+    except ValueError as exc:
+        raise ModelError(f"{provider} returned an invalid response") from exc
+    if not isinstance(body, dict):
+        raise ModelError(f"{provider} returned an invalid response")
+    metadata = response_metadata.get()
+    if metadata is not None:
+        usage = body.get("usage")
+        if not isinstance(usage, dict):
+            usage = {}
+        for name, value in (("input_tokens", usage.get("prompt_tokens", body.get("prompt_eval_count"))),
+                            ("output_tokens", usage.get("completion_tokens", body.get("eval_count")))):
+            if type(value) is int and value >= 0:
+                metadata[name] = value
+        metadata["http_status"] = response.status_code
+        if isinstance(body.get("model"), str):
+            metadata["model"] = body["model"][:160]
+    return body
+
+
 class NoModelConfigured(Exception):
     pass
 
@@ -29,7 +60,7 @@ def _headers(settings: Settings) -> dict[str, str]:
     return {"Authorization": f"Bearer {settings.ollama_api_key}"}
 
 
-def ollama_completer(settings: Settings) -> Completer:
+def ollama_completer(settings: Settings, *, observe=None) -> Completer:
     if not settings.ollama_model:
         raise NoModelConfigured()
     url = settings.ollama_base_url.rstrip("/") + "/api/chat"
@@ -61,21 +92,25 @@ def ollama_completer(settings: Settings) -> Completer:
             raise ModelError("could not reach Ollama - is it running?") from exc
         except httpx.TimeoutException as exc:
             raise ModelError("the model timed out") from exc
+        except httpx.HTTPError as exc:
+            raise ModelError("could not reach Ollama") from exc
+        if observe:
+            observe(response)
         if response.status_code in (401, 403):
             raise ModelError("Ollama rejected the API key")
         if response.status_code == 404:
             raise ModelError(f"Ollama model {settings.ollama_model} is not available")
         if response.status_code != 200:
             raise ModelError(f"Ollama returned HTTP {response.status_code}")
-        body = response.json()
-        log.info(
-            "ollama %s: %s prompt tokens, %s output tokens, %.1fs",
-            settings.ollama_model, body.get("prompt_eval_count", "?"), body.get("eval_count", "?"),
-            (body.get("total_duration") or 0) / 1e9,
-        )
+        body = _body(response, "Ollama")
         if body.get("done_reason") == "length":
-            raise ModelError("the model's reply was cut off before it finished")
-        return (body.get("message") or {}).get("content") or ""
+            raise TruncatedReply()
+        message = body.get("message")
+        if not isinstance(message, dict) or not isinstance(message.get("content"), str):
+            raise ModelError("Ollama returned an invalid response")
+        if body.get("done") is False or not message["content"].strip():
+            raise ModelError("Ollama returned an empty or incomplete reply")
+        return message["content"]
 
     return complete
 
@@ -105,7 +140,7 @@ def select_completer(settings: Settings, *, observe=None) -> tuple[Completer, st
     """Pin the provider and model for the entire run, including repairs."""
     provider = settings.llm_provider
     if provider == "ollama":
-        return ollama_completer(settings), settings.ollama_model or ""
+        return ollama_completer(settings, observe=observe), settings.ollama_model or ""
     if provider == "groq":
         url = "https://api.groq.com/openai/v1/chat/completions"
         model, key = settings.groq_model, settings.groq_api_key
@@ -153,9 +188,11 @@ def select_completer(settings: Settings, *, observe=None) -> tuple[Completer, st
         if response.status_code != 200:
             raise ModelError(f"{provider} returned HTTP {response.status_code}")
         try:
-            choice = response.json()["choices"][0]
+            choice = _body(response, provider)["choices"][0]
+            if not isinstance(choice, dict):
+                raise TypeError
             if choice.get("finish_reason") == "length":
-                raise ModelError("the model's reply was cut off before it finished")
+                raise TruncatedReply()
             if choice.get("finish_reason") != "stop":
                 raise ModelError(f"{provider} did not complete the reply")
             content = choice["message"]["content"]

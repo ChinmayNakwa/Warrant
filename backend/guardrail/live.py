@@ -63,27 +63,42 @@ def status(root):
 
 
 class Journal:
-    def __init__(self, root):
+    """Record calls by repeat, case and position, including intermediate repairs."""
+
+    def __init__(self, root, *, partial=True, control=None):
         self.root = root
+        self.partial = partial
+        self.control = control
+        self.repeat = 0
+        self.records = []
+
+    def bind(self, config):
+        path = self.root / "experiment.json"
+        if path.exists():
+            if json.loads(path.read_text()) != config:
+                raise ValueError("Experiment changed. Start a new checkpoint.")
+        elif any(self.root.glob("calls*.json")):
+            raise ValueError("Legacy checkpoint has no experiment identity. Use a fresh directory.")
+        else:
+            save(path, config)
+        self.repeats = config["repeats"]
 
     def order(self, scenarios):
         self.total = len(scenarios)
-        save(self.root / "total", self.total)
+        save(self.root / "total", self.total * getattr(self, "repeats", 1))
         self.index = {(s["capture"], s["name"]): i for i, s in enumerate(scenarios)}
+        if len(self.index) != self.total:
+            raise ValueError("Duplicate scenario key")
         manifest = self.root / "manifest.json"
         keys = [list(key) for key in self.index]
         if manifest.exists() and json.loads(manifest.read_text()) != keys:
             raise ValueError("Benchmark scenarios changed since checkpoint")
         save(manifest, keys)
-        def priority(scenario):
-            path = self.case(scenario)
-            if path.exists():
-                return 0
-            return 1 if path.with_name(path.name.replace("case", "calls")).exists() else 2
-        return sorted(scenarios, key=priority)
+        return scenarios
 
     def case(self, scenario):
-        return self.root / f"case{self.index[scenario['capture'], scenario['name']]}.json"
+        index = self.repeat * self.total + self.index[scenario["capture"], scenario["name"]]
+        return self.root / f"case{index}.json"
 
     def begin(self, scenario):
         self.file = self.case(scenario)
@@ -92,6 +107,8 @@ class Journal:
         self.pos = 0
 
     def finish(self, scenario, answers):
+        if self.pos != len(self.calls):
+            raise RuntimeError("Unused checkpoint responses")
         if self.file.exists():
             previous = json.loads(self.file.read_text())
             if previous["name"] != scenario["name"] or previous["answers"] != answers:
@@ -104,42 +121,68 @@ class Journal:
         from backend.guardrail.evaluation import SuspendEvaluation
         if response.status_code in (401, 402, 403, 404, 429):
             headers = response.headers
-            reset = headers.get("x-ratelimit-reset")
-            if response.status_code == 429 and not reset:
-                reset = int(time.time()) + int(headers.get("retry-after", "120"))
+            reset = None
+            if response.status_code == 429:
+                reset = retry_time(headers)
             save(self.root / "pause", [response.status_code, str(reset or ""),
                                       str(headers.get("x-ratelimit-limit", ""))])
             raise SuspendEvaluation()
 
     def __call__(self, system, prompt):
         from backend.guardrail.evaluation import SuspendEvaluation
-        from backend.llm import ModelError
-        stage = "review" if "<<<DRAFT " in prompt else "repair" if "<<<PREVIOUS_ANSWER id=" in prompt else "draft"
+        from backend.guardrail.experiment import measure, request_key, reply
+        stage = "review" if "\n<<<DRAFT " in prompt else "repair" if "\n<<<PREVIOUS_ANSWER id=" in prompt else "draft"
+        key = request_key(system, prompt)
         if self.pos == len(self.calls):
             if self.file.exists():
-                raise RuntimeError("Missing cached model response")
-            if (self.root / "manual").exists() or (self.root / "pause").exists():
-                raise SuspendEvaluation()
-            start = time.monotonic()
+                raise SuspendEvaluation("Missing cached response")
+            for attempt in range(3):
+                if self.control:
+                    self.control()
+                if (self.root / "manual").exists() or (self.root / "pause").exists():
+                    raise SuspendEvaluation()
+                item = measure(self.request, system, prompt)
+                message = item.get("error", "")
+                if not any(s in message for s in ("could not reach", "timed out", "HTTP 5")):
+                    break
+                if attempt == 2:
+                    raise SuspendEvaluation("Provider unavailable after three attempts")
+                time.sleep(2 ** attempt)
+            self.calls.append(dict(**item, stage=stage, key=key, retries=attempt))
             try:
-                item = dict(text=self.request(system, prompt))
-            except ModelError as exc:
-                if "could not reach" in str(exc) or "timed out" in str(exc) or "HTTP 5" in str(exc):
-                    raise SuspendEvaluation() from exc
-                item = dict(error=str(exc))
-            self.calls.append(dict(**item, stage=stage, seconds=time.monotonic()-start))
-            save(self.log, self.calls)
+                save(self.log, self.calls)
+            except OSError as exc:
+                raise SuspendEvaluation("Could not write checkpoint") from exc
         cached = self.calls[self.pos]
+        if cached["stage"] != stage or cached.get("key") != key:
+            raise SuspendEvaluation("Checkpoint prompt mismatch")
         self.pos += 1
-        if cached["stage"] != stage:
-            raise RuntimeError("Checkpoint stage mismatch")
-        if "error" in cached:
-            raise ModelError(cached["error"])
-        return cached["text"]
+        self.records.append({k: v for k, v in cached.items() if k not in ("text", "error")})
+        return reply(cached)
+
+
+def retry_time(headers):
+    from email.utils import parsedate_to_datetime
+    now = int(time.time())
+    reset = headers.get("x-ratelimit-reset", "")
+    if reset.isdigit() and len(reset) <= 13:
+        stamp = int(reset)
+        if stamp > 10**11:
+            stamp //= 1000
+        if stamp > now:
+            return stamp
+    delay = headers.get("retry-after", "")
+    if delay.isdigit() and len(delay) <= 8:
+        return now + max(1, int(delay))
+    try:
+        return max(now + 1, int(parsedate_to_datetime(delay).timestamp()))
+    except (TypeError, ValueError, OverflowError):
+        return now + 120
 
 
 def main():
     import fcntl
+    import logging
     root = Path(get_settings().evaluation_dir).resolve() / "live"
     root.mkdir(parents=True, exist_ok=True)
     lock = (root / "lock").open("a")
@@ -166,6 +209,8 @@ def main():
     from backend.guardrail import evaluation as e
     from backend.llm import select_completer
     command.upgrade(Config("alembic.ini"), "head")
+    logging.getLogger("warrant.experiment").disabled = False
+    logging.getLogger("warrant.experiment").setLevel(logging.INFO)
     journal = Journal(root)
     journal.request, model = select_completer(get_settings(), observe=journal.observe)
     if model != MODEL:

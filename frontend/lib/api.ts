@@ -377,6 +377,9 @@ export interface Tally {
 
 /** One model's evaluation: every scenario run guarded, scored both ways. */
 export interface EvaluationResults {
+  experiment?: { fingerprint: string; ontology: string; prompts: string };
+  usage?: { requests: number; input_tokens: number | null; output_tokens: number | null;
+    seconds: number; outcomes: Record<string, number> };
   otrf_status?: "pilot" | "approved";
   generated_at: string;
   model: string;

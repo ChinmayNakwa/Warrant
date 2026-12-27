@@ -23,14 +23,19 @@ function RunPanel({ q }: { q: api.Queue }) {
   const [repeats, setRepeats] = useState(1);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [stopping, setStopping] = useState(false);
+  const [now, setNow] = useState(0);
+  const [waiting, setWaiting] = useState("");
   const [open, setOpen] = useState(false);
   useEffect(() => {
     let active = true;
     async function poll() {
       try {
         const j = await api.jobStatus();
-        if (active) setJob(j);
+        if (active) {
+          setJob(j);
+          setNow(Date.now());
+          if (!["starting", "running"].includes(j.state)) setWaiting("");
+        }
       } catch (e) { if (active) setError(errorText(e)); }
     }
     void poll();
@@ -39,16 +44,19 @@ function RunPanel({ q }: { q: api.Queue }) {
   }, []);
   const running = job && ["starting", "running"].includes(job.state);
   const size = count(q, cohort);
-  async function submit() {
+  const resumable = job && ["paused", "quota", "failed"].includes(job.state);
+  const quotaBlocked = Boolean(job?.reset && job.reset * 1000 > now);
+  async function submit(action: "pause" | "resume" | "retry" | "stop" | "start") {
     setBusy(true);
     setError("");
     try {
-      if (running) {
-        await api.stop(job.id);
-        setStopping(true);
+      if (action !== "start" && job) {
+        const updated = await api.control(job.id, action);
+        setJob(updated);
+        if (["stop", "pause"].includes(action) && ["starting","running"].includes(updated.state))
+          setWaiting(action === "pause" ? "Pausing…" : "Stopping…");
       } else if (q.model) {
         setJob(await api.start(q.revision, cohort, repeats, q.model));
-        setStopping(false);
         setOpen(false);
       }
     } catch (e) { setError(errorText(e)); } finally { setBusy(false); }
@@ -59,8 +67,16 @@ function RunPanel({ q }: { q: api.Queue }) {
         <h2 className="font-semibold">{running ? "Evaluation in progress" : "OTRF evaluation"}</h2>
         <p className={muted + " mt-1 break-all"}>{q.provider} · {q.model || "No model configured"}</p>
       </div>
-      {q.can_control && (running ?
-        <button className={field} disabled={busy || stopping} onClick={submit}>{stopping ? "Stopping…" : "Stop run"}</button> :
+      {q.can_control && (running || resumable ? <div className="flex flex-wrap gap-2">
+        {waiting ? <span role="status">{waiting}</span> : <>
+          {running && <button className={field} disabled={busy} onClick={() => submit("pause")}>Pause</button>}
+          {resumable && <button className={primary} disabled={busy || quotaBlocked}
+            onClick={() => submit(job.state === "failed" ? "retry" : "resume")}>
+            {job.state === "failed" ? "Retry" : "Resume"}
+          </button>}
+          <button className={field} disabled={busy} onClick={() => submit("stop")}>Stop run</button>
+        </>}
+      </div> :
         <button className={primary} aria-expanded={open} onClick={() => setOpen(!open)}><Play size={14}/> {open ? "Close setup" : "Run evaluation"}</button>)}
     </div>
     {job && job.state !== "idle" && <div aria-live="polite" className="mt-3 flex flex-wrap items-center gap-3">
@@ -68,9 +84,10 @@ function RunPanel({ q }: { q: api.Queue }) {
       <progress aria-label="Evaluation progress" className="h-2 accent-accent" max={job.total} value={job.completed}/>
       <span>{job.completed} / {job.total}</span>
       {job.state === "complete" && <><span>{job.failed} failed</span><Link className="text-accent underline" href="/evaluation">View results</Link></>}
-      {job.state === "failed" && <span role="alert">Check the server’s review/runner.log for details.</span>}
+      {job.state === "quota" && job.reset && <span>Quota reset · {new Date(job.reset * 1000).toLocaleString()}</span>}
+      {job.state === "failed" && <span role="alert">{job.reason} Check the server’s review/runner.log for details.</span>}
     </div>}
-    {open && !running && <div className="mt-4 space-y-3 border-t border-line pt-4">
+    {open && !running && !resumable && <div className="mt-4 space-y-3 border-t border-line pt-4">
       <div className="flex flex-wrap items-end gap-4">
         <label>Cohort<select className={field + " ml-2"} value={cohort} onChange={e => setCohort(e.target.value as api.Cohort)}>
           <option value="pilot">Pilot ({count(q,"pilot")})</option><option value="approved">Approved ({count(q,"approved")})</option>
@@ -80,7 +97,7 @@ function RunPanel({ q }: { q: api.Queue }) {
         </select></label>
       </div>
       <p className="text-ink-secondary">Sends evidence from {size} cases to {q.provider}. Repairs may add billable requests. Pilot labels are provisional.</p>
-      <button className={primary} onClick={submit} disabled={busy || !job || !size || !q.model}>Start {size * repeats} scenario runs</button>
+      <button className={primary} onClick={() => submit("start")} disabled={busy || !job || !size || !q.model}>Start {size * repeats} scenario runs</button>
     </div>}
     {error && <p className="mt-2 text-red-600" role="alert">{error}</p>}
   </section>;

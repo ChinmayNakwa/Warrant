@@ -5,7 +5,7 @@ import ReviewPage from "./page";
 
 vi.mock("@/lib/useRequireAuth", () => ({useRequireAuth: () => ({status: "authenticated"})}));
 vi.mock("./api", () => ({
-  queue: vi.fn(), inspect: vi.fn(), decide: vi.fn(), jobStatus: vi.fn(), start: vi.fn(), stop: vi.fn(),
+  queue: vi.fn(), inspect: vi.fn(), decide: vi.fn(), jobStatus: vi.fn(), start: vi.fn(), control: vi.fn(),
 }));
 const candidate: api.Item = {
   id:"a", host:"workstation", image:"test.exe", status:"pending", source:"lab.zip",
@@ -52,4 +52,22 @@ it("keeps raw evidence and controls out of the read-only view",async () => {
   await screen.findByText(/Only the evaluation operator/);
   expect(api.inspect).not.toHaveBeenCalled();
   expect(screen.queryByText("Run evaluation")).toBeNull();
+});
+
+it("resumes the selected job and can pause it again", async () => {
+  const paused = {...idle, id:"frozen", state:"paused", completed:2, total:17};
+  vi.mocked(api.jobStatus).mockResolvedValue(paused);
+  vi.mocked(api.control).mockResolvedValue({...paused, state:"running"});
+  render(<ReviewPage/>);
+  fireEvent.click(await screen.findByText("Resume"));
+  expect(api.control).toHaveBeenCalledWith("frozen","resume");
+  fireEvent.click(await screen.findByText("Pause"));
+  expect(api.control).toHaveBeenCalledWith("frozen","pause");
+  expect(api.start).not.toHaveBeenCalled();
+});
+
+it("waits for the provider quota reset before enabling resume", async () => {
+  vi.mocked(api.jobStatus).mockResolvedValue({...idle, state:"quota", reset:Date.now()/1000+120});
+  render(<ReviewPage/>);
+  expect(await screen.findByText("Resume")).toBeDisabled();
 });

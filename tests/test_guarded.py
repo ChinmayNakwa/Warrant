@@ -306,3 +306,20 @@ def test_adaptive_enforces_isolated_bad_edge_without_call(incident):
     assert run.llm_calls == 1 and run.repair_rounds == 0
     assert json.loads(run.answer_json)["claims"] == [SPAWNED]
     assert run.note.startswith("adaptive:")
+
+
+@pytest.mark.parametrize("budget", [1, 2])
+def test_truncated_repair_respects_round_budget(incident, monkeypatch, budget):
+    from backend.config import get_settings
+    from backend.llm import TruncatedReply
+    monkeypatch.setattr(get_settings(), "max_repairs", budget)
+    model = FakeModel(reply(techniques=(("T9999", ["e1"]),)), TruncatedReply(), reply())
+    run = _run(incident, model)
+    assert run.repair_rounds == budget
+    assert run.llm_calls == 1 + budget
+    if budget == 2:
+        assert "shorter" in model.prompts[-1]
+        assert run.verdict == "MALICIOUS"
+    else:
+        assert "cut off" in run.note
+        assert run.verdict == "SUSPICIOUS"

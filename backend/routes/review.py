@@ -4,6 +4,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 import uuid
 from contextlib import contextmanager
 from functools import lru_cache
@@ -176,24 +177,50 @@ def launch(request: Launch, user=Depends(operator)):
             raise HTTPException(422, "Select a nonempty cohort and configure a provider.")
         if request.revision != revision or request.model != config["model"]:
             raise HTTPException(409, "Labels or model changed. Refresh before launching.")
+        if status(user)["state"] in ("paused", "quota"):
+            raise HTTPException(409, "Resume or cancel the current job first.")
         save(root / "snapshot.json", [d.model_dump() for d in decisions.values()])
         job = dict(id=uuid.uuid4().hex, state="starting", completed=0, total=count * request.repeats,
                    cohort=request.cohort, repeats=request.repeats, **config)
-        (root / "stop").unlink(missing_ok=True)
-        save(root / "status.json", job)
-        env = dict(os.environ, WARRANT_DATABASE_URL=f"sqlite:///{root / 'review.db'}")
-        with (root / "runner.log").open("a") as log:
-            subprocess.Popen([sys.executable, "-m", "backend.guardrail.review_job", str(root)],
-                             env=env, stdout=log, stderr=log, start_new_session=True,
-                             pass_fds=(lock.fileno(),))
+        return _start(root, job, lock)
+
+
+def _start(root, job, lock):
+    for marker in ("stop", "manual"):
+        (root / marker).unlink(missing_ok=True)
+    job.update(state="starting")
+    job.pop("reset", None)
+    job.pop("reason", None)
+    save(root / "status.json", job)
+    env = dict(os.environ, WARRANT_DATABASE_URL=f"sqlite:///{root / 'review.db'}")
+    with (root / "runner.log").open("a") as log:
+        subprocess.Popen([sys.executable, "-m", "backend.guardrail.review_job", str(root)],
+                         env=env, stdout=log, stderr=log, start_new_session=True,
+                         pass_fds=(lock.fileno(),))
     return job
 
 
-@router.post("/run/{job_id}/stop")
-def stop(job_id: str, user=Depends(operator)):
+@router.post("/run/{job_id}/{action}")
+def control(job_id: str, action: Literal["stop", "pause", "resume", "retry"], user=Depends(operator)):
+    root = directory()
     with exclusive("write.lock"):
         job = status(user)
-        if job.get("id") != job_id or job["state"] not in ("starting", "running"):
-            raise HTTPException(409, "This job is no longer running.")
-        (directory() / "stop").touch()
-    return {"stopping": True}
+        if job.get("id") != job_id:
+            raise HTTPException(409, "This job is no longer current.")
+        state = job["state"]
+        if state in ("starting", "running") and action in ("stop", "pause"):
+            (root / ("stop" if action == "stop" else "manual")).touch()
+            return job
+        with exclusive("run.lock") as lock:
+            if action == "stop" and state in ("paused", "quota", "failed"):
+                job.update(state="stopped")
+                save(root / "status.json", job)
+                return job
+            if not ((action == "resume" and state in ("paused", "quota"))
+                    or (action == "retry" and state == "failed")):
+                raise HTTPException(409, "Action unavailable for the current job.")
+            if job.get("reset", 0) > time.time():
+                raise HTTPException(409, "Wait for the quota reset before resuming.")
+            if any(job[k] != value for k, value in provider().items()):
+                raise HTTPException(409, "Restore the original provider and model first.")
+            return _start(root, job, lock)

@@ -22,7 +22,7 @@ export type Detail = Item & {
   metadata: { id: string; techniques: string[] }[];
 };
 export type Job = {
-  id: string; state: string; total: number; completed: number; failed?: number;
+  id: string; state: string; total: number; completed: number; failed?: number; reset?: number; reason?: string;
   model: string; cohort: Cohort;
 };
 
@@ -36,4 +36,5 @@ export const decide = (id: string, revision: string, change: Change) =>
 export const jobStatus = () => apiFetch<Job>(base + "/run");
 export const start = (revision: string, cohort: Cohort, repeats: number, model: string) =>
   apiFetch<Job>(base + "/run", { method: "POST", body: JSON.stringify({ revision, cohort, repeats, model }) });
-export const stop = (id: string) => apiFetch(base + "/run/" + id + "/stop", { method: "POST" });
+export const control = (id: string, action: "pause" | "resume" | "retry" | "stop") =>
+  apiFetch<Job>(base + "/run/" + id + "/" + action, { method: "POST" });

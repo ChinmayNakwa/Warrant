@@ -222,6 +222,8 @@ Choose **Run evaluation** to select pilot or approved labels and one to five
 repeats. Review the configured model and total before starting. Only one
 dashboard job runs at a time. The worker uses a frozen decision snapshot
 and a separate SQLite database under the evaluation directory's `review/`
-folder. **Stop run** interrupts before the next provider request. Stopped
+folder. Use **Pause** and **Resume** to keep progress across sessions. **Stop run** interrupts before the next provider request. Stopped
 runs do not publish partial results. Completed reports appear in **Evaluation**.
 The dashboard worker uses POSIX file locks and requires macOS or Linux.
+
+See [reproducible evaluations](reliability.md) for checkpoint recovery, configuration fingerprints and the frozen reference results.

@@ -26,7 +26,7 @@ from backend.guardrail.prompt import build_system_prompt, build_user_prompt
 from backend.guardrail.slicer import build_slice
 from backend.guardrail.validator import Violation, validate
 from backend.incidents import IncidentNotFound, get_owned_incident
-from backend.llm import Completer, ModelError
+from backend.llm import Completer, ModelError, TruncatedReply
 from backend.models import GuardrailRun
 
 Mode = Literal["baseline", "guarded"]
@@ -40,11 +40,19 @@ def _failure(exc: Exception) -> str:
     return str(exc) if isinstance(exc, (ModelError, AnswerError)) else type(exc).__name__
 
 
+_SHORTER = (
+    "\n\nThe previous response hit the output limit. Return a shorter complete JSON answer. "
+    "Prioritize the strongest supported claims and keep the summary to one sentence."
+)
+
+
 def _ask(complete: Completer, system: str, user: str) -> Answer:
     """Retries once if the reply is not a valid answer, saying which fields
     failed. This is about format only, so both modes get it."""
     try:
         return parse_answer(complete(system, user))
+    except TruncatedReply:
+        return parse_answer(complete(system, user + _SHORTER))
     except AnswerError as exc:
         retry = (
             f"{user}\n\nYour last reply was not valid: {exc.reason}. "
@@ -70,6 +78,7 @@ def _repair(
     the loop stops with the answer in hand. Returns that answer, its
     violations, the rounds used and a note if the loop stopped early."""
     rounds = 0
+    shorter = False
     while violations and rounds < max_rounds:
         # An isolated bad edge can be removed without changing a supported
         # verdict. Never bypass repair for the last claim or a technique fault.
@@ -80,7 +89,12 @@ def _repair(
         rounds += 1
         prompt = build_repair_prompt(user, answer, violations, nonce=nonce)
         try:
-            candidate = parse_answer(complete(system, prompt))
+            candidate = parse_answer(complete(system, prompt + (_SHORTER if shorter else "")))
+        except TruncatedReply as exc:
+            if shorter or rounds == max_rounds:
+                return answer, violations, rounds, f"repair stopped: {_failure(exc)}"
+            shorter = True
+            continue
         except Exception as exc:
             return answer, violations, rounds, f"repair stopped: {_failure(exc)}"
         found = validate(candidate, events)

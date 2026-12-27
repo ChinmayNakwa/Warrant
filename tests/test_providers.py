@@ -57,3 +57,21 @@ def test_provider_failure(monkeypatch, status, body, reason):
     with pytest.raises(ModelError, match=reason) as error:
         complete("system", "user")
     assert "sensitive" not in str(error.value)
+
+
+def test_measurements_do_not_include_prompts_or_credentials(monkeypatch):
+    from backend.guardrail.experiment import measure, summary
+    settings = Settings(_env_file=None, llm_provider="openrouter", openrouter_api_key="private")
+    complete, _ = select_completer(settings)
+    body = {"usage": {"prompt_tokens": 32, "completion_tokens": 9}, "model": "test",
+            "choices": [{"finish_reason": "stop", "message": {"content": "bad json"}}]}
+    monkeypatch.setattr(httpx, "post", lambda *a, **kw: httpx.Response(200, json=body))
+    record = measure(complete, "private", "private")
+    assert record.pop("text") == "bad json"
+    assert record["outcome"] == "malformed"
+    body["choices"][0]["finish_reason"] = "length"
+    cut = measure(complete, "private", "private")
+    assert cut["outcome"] == "truncated"
+    stats = summary([record, cut])
+    assert stats["input_tokens"] == 64 and stats["output_tokens"] == 18
+    assert "private" not in str(stats)
