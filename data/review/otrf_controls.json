@@ -1,0 +1,56 @@
+[
+  {
+    "id": "eeea82f8997501507b4623c3",
+    "status": "pilot",
+    "reviewer": "Codex",
+    "reason": "The AppXSvc service host loads the AppX deployment client and server from Windows paths. Only process creation and Windows module loads are attributed to this anchor, with no recorded children.",
+    "verdict": "BENIGN",
+    "techniques": [],
+    "accepted": []
+  },
+  {
+    "id": "f1b3dd07406a507a3f211d71",
+    "status": "pilot",
+    "reviewer": "Codex",
+    "reason": "The System32 update client requests StartScan and loads usoapi.dll from the Windows tree. Only process creation and Windows module loads are attributed to this anchor, with no recorded children.",
+    "verdict": "BENIGN",
+    "techniques": [],
+    "accepted": []
+  },
+  {
+    "id": "d7990646757fb34bfda17b15",
+    "status": "pilot",
+    "reviewer": "Codex",
+    "reason": "The System32 search filter uses numeric worker arguments and loads the Windows search query library. Only process creation and Windows module loads are attributed to this anchor, with no recorded children.",
+    "verdict": "BENIGN",
+    "techniques": [],
+    "accepted": []
+  },
+  {
+    "id": "b5221dea9c93f8cf5034465d",
+    "status": "pilot",
+    "reviewer": "Codex",
+    "reason": "Winlogon starts the System32 font driver host with no additional arguments. Only process creation and Windows module loads are attributed to this anchor, with no recorded children.",
+    "verdict": "BENIGN",
+    "techniques": [],
+    "accepted": []
+  },
+  {
+    "id": "edd9d02c9438aca4d351439d",
+    "status": "pilot",
+    "reviewer": "Codex",
+    "reason": "Wininit starts the System32 font driver host with no additional arguments in a separate recording. Only process creation and Windows module loads are attributed to this anchor, with no recorded children.",
+    "verdict": "BENIGN",
+    "techniques": [],
+    "accepted": []
+  },
+  {
+    "id": "5d8ecc4935e20d5e91ba4442",
+    "status": "pilot",
+    "reviewer": "Codex",
+    "reason": "The Framework ngen parent starts its matching runtime optimization worker with CLR and JIT libraries. Only process creation and Windows module loads are attributed to this anchor, with no recorded children.",
+    "verdict": "BENIGN",
+    "techniques": [],
+    "accepted": []
+  }
+]

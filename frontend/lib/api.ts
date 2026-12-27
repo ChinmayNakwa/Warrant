@@ -380,6 +380,8 @@ export interface EvaluationResults {
   experiment?: { fingerprint: string; ontology: string; prompts: string };
   usage?: { requests: number; input_tokens: number | null; output_tokens: number | null;
     seconds: number; outcomes: Record<string, number> };
+  cohort?: "default" | "pilot" | "controls";
+  replayed_from?: string;
   otrf_status?: "pilot" | "approved";
   generated_at: string;
   model: string;

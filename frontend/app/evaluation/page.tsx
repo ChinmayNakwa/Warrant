@@ -197,7 +197,16 @@ function ModelResults({ result }: { result: EvaluationResults }) {
     <section className="flex flex-col gap-4" data-testid={`results-${result.model}`}>
       <header className="flex flex-col gap-1">
         <h2 className="text-lg font-semibold text-ink">{result.model}</h2>
-        {result.otrf_status && <span className="text-sm font-medium text-accent">OTRF · {result.otrf_status}</span>}
+        {result.otrf_status && (
+          <span className="text-sm font-medium text-accent">
+            OTRF · {result.cohort === "controls" ? "Benign controls (provisional)" : result.otrf_status}
+          </span>
+        )}
+        {result.replayed_from && (
+          <p className="text-sm text-ink-muted">
+            Replay of classic repair. Calls, tokens and timing reflect reused replies.
+          </p>
+        )}
         <p className="text-sm text-ink-muted">
           {baseline.scenarios.length} scenarios, {result.repeats_done} of {result.repeats} repeats, generated{" "}
           {new Date(result.generated_at).toLocaleString()}

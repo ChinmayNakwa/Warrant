@@ -227,3 +227,37 @@ runs do not publish partial results. Completed reports appear in **Evaluation**.
 The dashboard worker uses POSIX file locks and requires macOS or Linux.
 
 See [reproducible evaluations](reliability.md) for checkpoint recovery, configuration fingerprints and the frozen reference results.
+
+## Local MLX benchmark on Apple silicon
+
+Use the repository root and a separate Python 3.12 environment. The optional
+runner reads local weights and uses its own SQLite database for each cohort.
+The download commands need network access. Inference runs offline, regardless
+of which provider the app uses. Stage the OTRF hosts before running either
+OTRF cohort.
+
+```bash
+python3.12 -m venv tmp/local-eval
+source tmp/local-eval/bin/activate
+python -m pip install -r backend/requirements.txt mlx==0.33.0 mlx-lm==0.32.2 transformers==5.27.1
+model=tmp/Qwen3-4B-Instruct-2507-4bit
+hf download mlx-community/Qwen3-4B-Instruct-2507-4bit \
+  --revision 50d427756c6b1b2fe0c0a10f67fbda1fc8e82c1b --local-dir "$model"
+python -m scripts.evaluate_mlx "$model" default
+python -m scripts.evaluate_mlx "$model" default --replay-classic
+python -m scripts.evaluate_mlx "$model" pilot
+python -m scripts.evaluate_mlx "$model" controls
+```
+
+- **Default** runs 56 cases with classic repair. Replay scores adaptive repair
+  using the same draft and matching repair replies. Any new request stops the
+  replay. Calls and timing in replay reports describe the reused requests.
+- **Pilot** runs the current pilot decisions with adaptive repair. The frozen
+  comparison requires exactly the original 17 cases.
+- **Controls** uses six separate, provisional benign anchors from
+  `data/review/otrf_controls.json`. These are process labels inside mixed
+  recordings. They do not establish that an entire host was benign. The
+  review dashboard continues to use the shared decision ledger.
+- Rerun the same command to resume. Weight, tokenizer, version and runner
+  hashes identify the local model. Reports appear as `results_mlx-*.json`
+  under `data/evaluation/`. Keep reports and checkpoints private.

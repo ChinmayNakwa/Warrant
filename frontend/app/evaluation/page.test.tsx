@@ -160,6 +160,15 @@ describe("EvaluationPage", () => {
     }
   });
 
+  it("distinguishes benign controls and replayed measurements", async () => {
+    (getEvaluationResults as Mock).mockResolvedValue([
+      { ...RESULT, otrf_status: "pilot", cohort: "controls", replayed_from: "classic" },
+    ]);
+    render(<EvaluationPage />);
+    expect(await screen.findByText(/Benign controls .provisional/)).toBeInTheDocument();
+    expect(screen.getByText(/timing reflect reused replies/)).toBeInTheDocument();
+  });
+
   it("explains how to produce results when there are none", async () => {
     (getEvaluationResults as Mock).mockResolvedValue([]);
     render(<EvaluationPage />);
