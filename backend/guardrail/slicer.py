@@ -70,7 +70,7 @@ def build_slice(
     picked: dict[str, Event] = {}
 
     def rarest_first(e: Event) -> tuple:
-        return (-e["rarity"], e["ts"], e["id"])
+        return (-e["rarity"], e["ts"], e["_order"])
 
     def take(events: list[Event], key=rarest_first) -> None:
         for event in sorted(events, key=key):
@@ -95,10 +95,12 @@ def build_slice(
         alerted_at = datetime.fromisoformat(own[0]["ts"])
         take(
             _nearby(db, capture_id, alerted_at, window_seconds),
-            key=lambda e: (abs(datetime.fromisoformat(e["ts"]) - alerted_at), e["ts"], e["id"]),
+            key=lambda e: (abs(datetime.fromisoformat(e["ts"]) - alerted_at), e["ts"], e["_order"]),
         )
     else:
         take(query.rarest_events(db, capture_id))
 
-    ordered = sorted(picked.values(), key=lambda e: (e["ts"], e["id"]))
+    ordered = sorted(picked.values(), key=lambda e: (e["ts"], e["_order"]))
+    for event in ordered:
+        event.pop("_order")
     return [{"ref": f"e{i}", **event} for i, event in enumerate(ordered, 1)]

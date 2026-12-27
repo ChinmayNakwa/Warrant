@@ -4,7 +4,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import literal_column, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from backend.models import Event
@@ -12,8 +12,6 @@ from backend.models import Event
 _MAX_SEARCH_LIMIT = 200
 _MAX_RARITY_LIMIT = 50
 _MAX_ANCESTRY_DEPTH = 10
-# SQLite's insertion order, so "the last row stored" is well defined.
-_ROWID = literal_column("events.rowid")
 # Values per `IN (...)`, kept well under SQLite's parameter limit.
 _IN_CHUNK = 500
 
@@ -21,6 +19,7 @@ _IN_CHUNK = 500
 def _serialize(event: Event) -> dict[str, Any]:
     return {
         "id": event.id,
+        "_order": event.dedupe_key,
         "ts": event.ts.isoformat(),
         "event_type": event.event_type,
         "process_guid": event.process_guid,
@@ -55,23 +54,22 @@ def search_events(
         stmt = stmt.where(Event.ts >= time_from)
     if time_to is not None:
         stmt = stmt.where(Event.ts <= time_to)
-    return [_serialize(e) for e in db.scalars(stmt.order_by(Event.ts).limit(_MAX_SEARCH_LIMIT))]
+    return [_serialize(e) for e in db.scalars(stmt.order_by(Event.ts, Event.dedupe_key).limit(_MAX_SEARCH_LIMIT))]
 
 
 def _process_rows(db: Session, capture_id: str, column, values: list[str]) -> list[Event]:
-    """Process-create events whose `column` is one of `values`, in the order
-    they were stored."""
-    processes = select(Event, _ROWID).where(
+    """Process-create events whose `column` is one of `values`, ordered by time and stable content key."""
+    processes = select(Event).where(
         Event.capture_id == capture_id, Event.event_type == "process"
     )
     rows = []
     for i in range(0, len(values), _IN_CHUNK):
-        rows += db.execute(processes.where(column.in_(values[i : i + _IN_CHUNK]))).all()
-    return [event for event, _ in sorted(rows, key=lambda row: row[1])]
+        rows += db.scalars(processes.where(column.in_(values[i : i + _IN_CHUNK]))).all()
+    return sorted(rows, key=lambda e: (e.ts, e.dedupe_key))
 
 
 def _by_guid(db: Session, capture_id: str, guids: list[str]) -> dict[str, Event]:
-    # A GUID logged more than once resolves to the last row stored.
+    # A GUID logged more than once resolves to the latest timestamp, then content key.
     return {e.process_guid: e for e in _process_rows(db, capture_id, Event.process_guid, guids)}
 
 
@@ -86,7 +84,7 @@ def get_ancestors(db: Session, capture_id: str, process_guid: str) -> list[dict[
         current = _by_guid(db, capture_id, [parent_guid]).get(parent_guid)
         if current is not None:
             found[current.id] = current
-    return [_serialize(e) for e in sorted(found.values(), key=lambda e: e.ts)]
+    return [_serialize(e) for e in sorted(found.values(), key=lambda e: (e.ts, e.dedupe_key))]
 
 
 def get_descendants(db: Session, capture_id: str, process_guid: str) -> list[dict[str, Any]]:
@@ -103,7 +101,7 @@ def get_descendants(db: Session, capture_id: str, process_guid: str) -> list[dic
             if e.process_guid and latest.get(e.process_guid) is e and e.id not in found:
                 found[e.id] = e
                 frontier.append(e.process_guid)
-    return [_serialize(e) for e in sorted(found.values(), key=lambda e: e.ts)]
+    return [_serialize(e) for e in sorted(found.values(), key=lambda e: (e.ts, e.dedupe_key))]
 
 
 def _rights(granted_access: str | None) -> int:
@@ -127,7 +125,7 @@ def widest_accesses(
             Event.event_type == "access",
             Event.process_guid == process_guid,
         )
-        .order_by(Event.ts)
+        .order_by(Event.ts, Event.dedupe_key)
     )
     first: dict[tuple, Event] = {}
     for event in db.scalars(stmt):
@@ -150,5 +148,5 @@ def rarest_events(
         stmt = stmt.where(Event.event_type == event_type)
     if process_guid:
         stmt = stmt.where(Event.process_guid == process_guid)
-    stmt = stmt.order_by(Event.rarity.desc(), Event.ts).limit(min(limit, _MAX_RARITY_LIMIT))
+    stmt = stmt.order_by(Event.rarity.desc(), Event.ts, Event.dedupe_key).limit(min(limit, _MAX_RARITY_LIMIT))
     return [_serialize(e) for e in db.scalars(stmt)]

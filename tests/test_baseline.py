@@ -435,3 +435,31 @@ def test_api_rejects_an_unknown_mode(client, user_factory, lab, scripted):
     )
 
     assert r.status_code == 422
+
+
+def test_equal_timestamp_slices_survive_reversed_reimport(tmp_path):
+    def record(kind, **extra):
+        return json.dumps({"System": {"EventID": kind}, "EventData": {
+            "UtcTime": "2026-01-01 10:00:00.000", "Image": "agent.exe",
+            "ProcessGuid": CHAIN, **extra,
+        }})
+
+    rows = [record(1, CommandLine="agent.exe")]
+    rows += [record(11, TargetFilename=f"target-{i}") for i in range(220)]
+    rows += [record(7, ImageLoaded=f"{i}.dll") for i in range(12)]
+    rows += [record(10, TargetImage=f"{i}.exe", GrantedAccess="0x10") for i in range(12)]
+    path = tmp_path / "ties.jsonl"
+
+    def snapshot(lines):
+        path.write_text("\n".join(lines), encoding="utf-8")
+        with SessionLocal() as db:
+            # Roll back each import, giving every event a fresh database UUID.
+            cap = ingest_capture(db, name="ties", host="lab", events_path=path, synthetic=True)
+            views = []
+            for anchor, limit in [(CHAIN, 120), (CHAIN, 250), (None, 20)]:
+                events = build_slice(db, cap.id, anchor, max_events=limit, window_seconds=120)
+                assert len(events) == min(limit, 211)
+                views.append([{k: v for k, v in e.items() if k != "id"} for e in events])
+            return views
+
+    assert snapshot(rows) == snapshot(reversed(rows))
