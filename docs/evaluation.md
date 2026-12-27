@@ -261,3 +261,28 @@ python -m scripts.evaluate_mlx "$model" controls
 - Rerun the same command to resume. Weight, tokenizer, version and runner
   hashes identify the local model. Reports appear as `results_mlx-*.json`
   under `data/evaluation/`. Keep reports and checkpoints private.
+
+## Compare single-pass reports
+
+Pass a frozen report and a completed run for the same cases. Save the output
+locally if scenario names are sensitive.
+
+```bash
+python -m scripts.compare_evaluations "$reference" "$current"
+```
+
+The comparison pairs cases by capture and name. It rejects label changes,
+partial runs, duplicate cases and different slice or repair limits. Check
+both model and policy names before interpreting differences. The historical
+reports lack prompt and pipeline hashes.
+
+- **Correct** requires an exact verdict. Failures count against accuracy.
+- **False alarms** count benign cases marked malicious. Suspicious flags
+  are counted separately.
+- **Dismissed** counts malicious or suspicious cases marked benign.
+  Abstentions and missing predictions are separate.
+- **Precision and recall** pool exact technique IDs across the cohort.
+  Accepted alternatives incur no penalty. Undefined ratios appear as null.
+- **Unmatched observations** have no match in raw records under the scorer.
+  Check supported and unscored counts too. Removing all claims could otherwise
+  look like an improvement.
