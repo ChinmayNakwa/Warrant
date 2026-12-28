@@ -1,5 +1,7 @@
 # Warrant evaluation protocol, version 2
 
+[Phase 1.9 results](phase-1.9.md) compare the frozen run, free Nemotron rerun and paired adaptive replay.
+
 ## Run the benchmark
 
 Use a separate terminal with the backend virtual environment active. The
