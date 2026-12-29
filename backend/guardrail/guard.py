@@ -30,7 +30,9 @@ def build_repair_prompt(user_prompt: str, answer: Answer, violations: list[Viola
         "- A claim's subject and object must be values copied from the one event it cites.\n"
         "- A technique must be a MITRE ATT&CK id in use and cite events that show it.\n"
         "- MALICIOUS needs at least one technique. BENIGN has none.\n\n"
-        "Correct each problem, or remove the item if the telemetry does not support it. Do not "
+        "Preserve supported techniques and their citations. For incorrect scope, select the "
+        "specific action and scope supported by the original event. Do not infer additional "
+        "techniques from nearby activity. Correct each problem, or remove the item if the telemetry does not support it. Do not "
         "add anything the telemetry does not show. Respond with exactly one JSON object: your "
         "whole corrected answer, in the same format."
     )

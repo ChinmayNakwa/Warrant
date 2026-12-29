@@ -43,7 +43,7 @@ def manifest(db, captures, scenarios, model, repeats, review, cohort):
         params["endpoint_digest"] = digest(settings.ollama_base_url)
     config = dict(schema=1, model=model, repeats=repeats, self_review=review,
                   cohort=cohort or "standard", settings=params,
-                  prompts=files_digest([HERE / f for f in ("prompt.py", "guard.py", "benchmark.py", "analyst.py")]),
+                  prompts=files_digest([HERE / f for f in ("prompt.py", "guard.py", "benchmark.py", "analyst.py", "techniques.py")]),
                   ontology=files_digest((HERE / "ontology").glob("*.ttl")),
                   pipeline=files_digest([*HERE.rglob("*.py"), *HERE.parent.glob("telemetry/*.py"),
                                          HERE.parent / "llm.py", HERE.parent / "requirements.txt"]),

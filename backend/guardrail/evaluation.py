@@ -186,7 +186,7 @@ def _guardrail_summary(runs: list[GuardrailRun], seconds: list[float]) -> dict:
     }
 
 
-def _grounding_summary(runs: list[GuardrailRun]) -> dict:
+def _grounding_summary(runs: list[GuardrailRun], anchors: dict[str, str | None]) -> dict:
     """Per mode, the claims and techniques answers made and how many of them
     conform to the ontology. Baseline is the first answer, judged by the
     violations recorded for it. Recheck final answers for diagnostic purposes."""
@@ -208,7 +208,7 @@ def _grounding_summary(runs: list[GuardrailRun]) -> dict:
 
     def recheck(run: GuardrailRun) -> tuple[dict, set[str]]:
         accepted = EnforcedAnswer.model_validate_json(run.answer_json)
-        problems = validate(accepted, json.loads(run.slice_json))
+        problems = validate(accepted, json.loads(run.slice_json), anchor=anchors[run.incident_id])
         return accepted.model_dump(), {v.path for v in problems}
 
     return {
@@ -332,6 +332,7 @@ def run_evaluation(
 
         done: list[list[dict[str, ScenarioResult]]] = []
         runs: list[GuardrailRun] = []
+        anchors = {}
         seconds: list[float] = []
 
         modes = ["baseline", "filtered", "enforce_only", "guarded"]
@@ -394,7 +395,7 @@ def run_evaluation(
                 **({"otrf_status": otrf_status} if otrf_status else {}),
                 "arms": arms,
                 "guardrail": _guardrail_summary(runs, seconds),
-                "grounding": _grounding_summary(runs),
+                "grounding": _grounding_summary(runs, anchors),
                 "paired": _paired_summary([p for rep in done for p in rep]),
             }
 
@@ -445,6 +446,7 @@ def run_evaluation(
                     if scenario.get("reference_facts"):
                         facts[mode].append(fact_counts(scenario["reference_facts"], answer))
                 db.expunge(run)
+                anchors[run.incident_id] = scenario.get("anchor_process_guid")
                 runs.append(run)
                 seconds.append(took)
                 repeat.append(pair)

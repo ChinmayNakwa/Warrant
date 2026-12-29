@@ -19,6 +19,7 @@ from rdflib import RDF, Graph, Literal, URIRef
 from rdflib.namespace import SH
 
 from backend.guardrail.answer import Answer, Claim
+from backend.guardrail.techniques import evidence_problem, lineage
 from backend.guardrail.ontology import (
     WR,
     WRS,
@@ -202,7 +203,7 @@ def _order(path: str) -> tuple[int, int]:
     return (1 if group == "techniques" else 2, int(index))
 
 
-def validate(answer: Answer, events: list[dict[str, Any]]) -> list[Violation]:
+def validate(answer: Answer, events: list[dict[str, Any]], *, anchor: str | None = None) -> list[Violation]:
     """Every rule the answer breaks, in answer order; `[]` when it conforms."""
     data, paths = _data_graph(answer, events)
     _conforms, results, _text = shacl_validate(
@@ -213,6 +214,14 @@ def validate(answer: Answer, events: list[dict[str, Any]]) -> list[Violation]:
     for result in results.subjects(RDF.type, SH.ValidationResult):
         code = str(results.value(result, SH.sourceShape)).removeprefix(str(WRS))
         found.add((paths[results.value(result, SH.focusNode)], code))
+    by_ref = {event["ref"]: event for event in events}
+    tree = lineage(events, anchor)
+    for i, technique in enumerate(answer.techniques):
+        path = f"techniques[{i}]"
+        if not any(p == path for p, _ in found):
+            issue = evidence_problem(technique, by_ref, tree)
+            if issue:
+                found.add((path, issue))
     # Only a technique that will survive enforcement can support an exhibits edge.
     invalid = {path for path, _ in found}
     citations = {
@@ -221,15 +230,25 @@ def validate(answer: Answer, events: list[dict[str, Any]]) -> list[Violation]:
         if f"techniques[{i}]" not in invalid
         for ref in technique.events
     }
-    by_ref = {event["ref"]: event for event in events}
     messages = {**messages,
+                "technique_unrelated": "cite a linked event in the alerted process tree",
+                "technique_shell": "cite direct evidence of the interpreter, not a filename or ancestor",
+                "technique_protocol": "a connection or port alone cannot establish an application protocol",
+                "technique_scope": "distinguish accounts from groups and local from domain queries",
+                "technique_module": "a library load alone cannot establish search order hijacking",
+                "claim_exact_target": "copy the complete recorded registry target or file path",
                 "claim_role": "use the correct source and target fields for this relation",
                 "claim_technique_missing": "exhibits needs a valid listed technique citing this event"}
     for i, claim in enumerate(answer.claims):
         path = f"claims[{i}]"
         if path in invalid:
             continue
-        if not _roles_match(claim, by_ref[claim.event]):
+        row = by_ref[claim.event]
+        if anchor and claim.relation in ("modified", "wrote", "dropped_by") and row["event_type"] in ("file", "registry"):
+            value = claim.subject if claim.relation == "dropped_by" else claim.object
+            if _key(value) != _key(row.get("target_object")):
+                found.add((path, "claim_exact_target"))
+        if not _roles_match(claim, row):
             found.add((path, "claim_role"))
         if claim.relation == "exhibits" and (claim.object.strip(), claim.event) not in citations:
             found.add((path, "claim_technique_missing"))

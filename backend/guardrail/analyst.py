@@ -74,6 +74,7 @@ def _repair(
     max_rounds: int,
     adaptive: bool = False,
     selective: bool = False,
+    anchor: str | None = None,
 ) -> tuple[Answer, list[Violation], int, str | None]:
     """Send a failing answer back with its violations, up to `max_rounds`
     times. A reply replaces the answer only if it breaks fewer rules; otherwise
@@ -106,7 +107,7 @@ def _repair(
             continue
         except Exception as exc:
             return answer, violations, rounds, f"repair stopped: {_failure(exc)}"
-        found = validate(candidate, events)
+        found = validate(candidate, events, anchor=anchor)
         if len(found) >= len(violations):
             return answer, violations, rounds, "repair stopped: the reply broke no fewer rules"
         answer, violations = candidate, found
@@ -175,7 +176,7 @@ def run_analysis(
 
     if answer is not None:
         # Both modes record the first answer and what the check finds in it.
-        violations = validate(answer, events)
+        violations = validate(answer, events, anchor=incident.anchor_process_guid)
         run.first_answer_json = answer.model_dump_json()
         run.violations_json = json.dumps([v.as_dict() for v in violations])
         if mode == "guarded":
@@ -184,6 +185,7 @@ def run_analysis(
                 nonce=nonce, max_rounds=settings.max_repairs,
                 adaptive=settings.repair_policy == "adaptive",
                 selective=settings.repair_policy == "selective",
+                anchor=incident.anchor_process_guid,
             )
             answer, dropped = enforce(answer, remaining, events)
             original = answer.verdict
