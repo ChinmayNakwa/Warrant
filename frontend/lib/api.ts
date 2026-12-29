@@ -378,6 +378,7 @@ export interface Tally {
 
 /** One model's evaluation: every scenario run guarded, scored both ways. */
 export interface EvaluationResults {
+  scenarios?: { capture: string; name: string; expected_techniques: string[]; accepted_techniques: string[] }[];
   experiment?: { fingerprint: string; ontology: string; prompts: string };
   usage?: { requests: number; input_tokens: number | null; output_tokens: number | null;
     seconds: number; outcomes: Record<string, number> };

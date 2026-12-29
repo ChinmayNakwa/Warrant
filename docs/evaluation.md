@@ -355,3 +355,32 @@ improvement without checking coverage.
 After staging OTRF, `python -m scripts.check_holdout` tests the rules locally on
 separate recordings with hypothetical verdict inputs. It never contacts a
 model and does not estimate end-to-end accuracy.
+
+## Phase 2.1 technique review
+
+Open **Evaluation → ATT&CK errors** and choose **First draft** or **Guarded**.
+Search by capture, scenario or technique ID. The summary covers all runs
+even when the table is filtered. Older reports without optional labels omit
+this panel.
+
+- **Missed** means a required ID was absent.
+- **Extra** means a predicted ID was neither required nor optional.
+- Each ID counts once per case and repeat. A parent ID cannot replace a required sub-technique.
+
+Use the free Nemotron commands above with a fresh checkpoint name for each
+experiment. Compare two completed single-pass reports locally.
+
+```bash
+python -m scripts.compare_evaluations "$reference" "$current" --fail-on-regression
+```
+
+The JSON lists introduced, persistent and resolved errors by case for each
+arm. It includes request counts, summed call times and reported tokens when
+available. Check the models and repair policies before attributing a change.
+Dataset fingerprints must match when both reports include them.
+
+The optional flag exits with code 1 for fewer correct guarded verdicts or
+more misses, extras, failed answers, malicious verdicts on benign cases,
+benign verdicts on positive cases or unmatched observations. CI runs the
+synthetic evidence and comparison tests without sending telemetry. Run the
+paired comparison locally because the full reports contain private data.

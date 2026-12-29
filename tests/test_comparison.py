@@ -56,3 +56,27 @@ def test_require_matching_completed_reports(change):
         new["slice_window_seconds"] += 1
     with pytest.raises(ValueError):
         compare(report(), new)
+
+
+def test_exact_error_transitions_and_guarded_regressions():
+    old, new = report(), report()
+    old["arms"]["guarded"]["scenarios"][1]["techniques"] = [["T1027", "T1105", "T1059"]]
+    rows = new["arms"]["guarded"]["scenarios"]
+    rows[1]["techniques"] = [["T1027", "T1027", "T1059"]]
+    rows.reverse()
+    new["usage"] = {"requests": 1, "calls": [{"stage": "repair", "key": "private"}]}
+    result = compare(old, new)
+    assert result["regressions"] == ["missed"]
+    assert result["usage"][1]["stages"] == {"repair": 1}
+    assert "private" not in str(result)
+    assert [(e["technique"], e["status"]) for e in result["arms"]["guarded"]["technique_errors"]] == [
+        ("T1027", "persistent"), ("T1105", "introduced")]
+    reverse = compare(new, old)
+    assert not reverse["regressions"]
+    assert reverse["arms"]["guarded"]["technique_errors"][1]["status"] == "resolved"
+
+
+def test_different_telemetry_is_not_a_paired_comparison():
+    with pytest.raises(ValueError, match="datasets"):
+        compare(dict(report(), experiment={"datasets": {"lab": "a"}}),
+                dict(report(), experiment={"datasets": {"lab": "b"}}))

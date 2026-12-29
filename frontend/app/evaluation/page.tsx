@@ -3,6 +3,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 
 import { LivePanel } from "./LivePanel";
+import { TechniqueErrors } from "./TechniqueErrors";
 import { PageHeader, PageShell } from "@/components/PageShell";
 import { Reveal, Skeleton } from "@/components/motion";
 import { PrecisionRecallChart } from "@/components/charts/PrecisionRecallChart";
@@ -249,6 +250,7 @@ function ModelResults({ result }: { result: EvaluationResults }) {
         </details>
       )}
       {result.benchmark_version === 2 && <Benchmark result={result} />}
+      <TechniqueErrors result={result} />
 
       <Reveal className={`${CARD} overflow-x-auto`}>
         <ComparisonTable result={result} />
