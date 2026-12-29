@@ -288,3 +288,68 @@ reports lack prompt and pipeline hashes.
 - **Unmatched observations** have no match in raw records under the scorer.
   Check supported and unscored counts too. Removing all claims could otherwise
   look like an improvement.
+
+## Phase 2.0 verdict calibration
+
+In guarded mode Warrant checks the answer, enforces the evidence rules and then
+reviews the verdict against the alerted process tree. The last step can only
+change a verdict to **suspicious**. It cannot clear an alert or declare an
+attack. The run records the previous verdict and a reason. The old confidence
+and summary are cleared when they no longer describe the verdict.
+
+- The policy checks read-only discovery, some administrative operations,
+  document or script children, and isolated module loads. It examines parent
+  and child relationships, action types and command arguments. It never reads
+  a benchmark label. Unrelated nearby processes do not establish intent.
+- The rules are deliberately narrow. The slice may omit activity. Process
+  names and commands can be misleading. Treat the result as a triage signal.
+- Classic and adaptive repair remain available. The optional **selective**
+  policy requests at most one evidence revision, only when local enforcement
+  would change the verdict or remove all listed techniques. A malformed or
+  truncated draft still has its separate retry.
+
+### Repeat the comparison
+
+Use a local copy of the original private checkpoint. The replay checks each
+request hash, draft, scenario, dataset, ontology and provider settings. It
+allows scoring code to change. A missing or changed request stops the replay.
+Historical call counts and timings are reused. No provider is contacted.
+
+```bash
+python -m scripts.replay_calibration data/evaluation/checkpoints/p19-default \
+  --cohort default --out data/evaluation/results_p20_replay_default.json
+python -m scripts.compare_evaluations data/evaluation/results_p19_default.json \
+  data/evaluation/results_p20_replay_default.json
+```
+
+Use the corresponding checkpoint and report for each of `pilot` and `controls`.
+The original checkpoint must have a complete single pass using the same
+selected cases. Choose an unused output path for each replay.
+
+For new inference, these commands send the selected telemetry to OpenRouter
+and its routed provider. Run them only with data approved for that destination.
+The runner pins free Nemotron, uses isolated SQLite databases and stores private
+checkpoints under `data/evaluation/checkpoints`. Choose the primary
+(`WARRANT_OPENROUTER_API_KEY`) or secondary (`WARRANT_OPENROUTER_API_KEY_2`)
+key explicitly. There is no paid fallback. Repeat a command after a quota reset
+to resume. The examples run each cohort sequentially.
+
+```bash
+python -m scripts.evaluate_nemotron default --checkpoint trial --key primary
+python -m scripts.evaluate_nemotron pilot --checkpoint trial --key secondary
+python -m scripts.evaluate_nemotron controls --checkpoint trial --key primary
+```
+
+### Read confidence scores
+
+**Evaluation → Verdict calibration** shows coverage and two errors for the
+first and guarded answers. The Brier score averages squared differences
+between confidence and exact verdict correctness (0 or 1). Expected calibration
+error averages absolute gaps between accuracy and confidence in five
+equal-width bins weighted by their sample counts. Both are lower when better.
+Missing values are excluded. Scores on different subsets cannot establish an
+improvement without checking coverage.
+
+After staging OTRF, `python -m scripts.check_holdout` tests the rules locally on
+separate recordings with hypothetical verdict inputs. It never contacts a
+model and does not estimate end-to-end accuracy.

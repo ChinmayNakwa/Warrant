@@ -1,0 +1,38 @@
+[
+  {
+    "id": "cd3f8c56a9791defa17e41cf",
+    "status": "pilot",
+    "reviewer": "Codex",
+    "reason": "A registry write changes a system mode setting. The available events do not confirm the intended impact on logging.",
+    "verdict": "SUSPICIOUS",
+    "techniques": [],
+    "accepted": []
+  },
+  {
+    "id": "64e0b702f63c8bf2a8ee6fd9",
+    "status": "pilot",
+    "reviewer": "Codex",
+    "reason": "Remote service status discovery is observable. The query could be inventory and does not establish unauthorized execution.",
+    "verdict": "SUSPICIOUS",
+    "techniques": [],
+    "accepted": []
+  },
+  {
+    "id": "bc59b5788e3b8296935396b8",
+    "status": "pilot",
+    "reviewer": "Codex",
+    "reason": "The system runtime broker starts in embedding mode and loads Windows libraries without observed child activity.",
+    "verdict": "BENIGN",
+    "techniques": [],
+    "accepted": []
+  },
+  {
+    "id": "dd1bcdc5f36571056c2bb04a",
+    "status": "pilot",
+    "reviewer": "Codex",
+    "reason": "The Windows indexing worker starts with numeric arguments and loads search components without observed child activity.",
+    "verdict": "BENIGN",
+    "techniques": [],
+    "accepted": []
+  }
+]
