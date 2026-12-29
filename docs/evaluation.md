@@ -1,5 +1,7 @@
 # Warrant evaluation protocol, version 2
 
+[Phase 2.0 results](phase-2.0.md) cover verdict calibration, fresh inference and paired replay.
+
 [Phase 1.9 results](phase-1.9.md) compare the frozen run, free Nemotron rerun and paired adaptive replay.
 
 ## Run the benchmark

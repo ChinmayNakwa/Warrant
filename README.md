@@ -78,7 +78,7 @@ flowchart LR
 
 Hosted runs may incur charges.
 
-[Benchmark guide](docs/evaluation.md) · [Datasets](docs/reference.md#captures) · [Project layout](docs/reference.md#layout) · [Landing page](docs/screenshots/landing.png)
+[Phase 2.0 results](docs/phase-2.0.md) · [Benchmark guide](docs/evaluation.md) · [Datasets](docs/reference.md#captures) · [Project layout](docs/reference.md#layout) · [Landing page](docs/screenshots/landing.png)
 
 ## Tests
 
