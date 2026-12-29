@@ -34,6 +34,7 @@ from backend.config import get_settings
 from backend.database import SessionLocal
 from backend.guardrail.analyst import run_analysis
 from backend.guardrail import experiment
+from backend.guardrail.calibration import confidence_summary
 from backend.guardrail.answer import Answer
 from backend.guardrail.benchmark import (
     evidence_filter, exact_scores, fact_counts, fact_summary, paired_interval, raw_support, self_review,
@@ -166,6 +167,7 @@ def _guardrail_summary(runs: list[GuardrailRun], seconds: list[float]) -> dict:
     return {
         "runs": len(runs),
         "failed_runs": sum(r.status == "failed" for r in runs),
+        "intent_reviews": sum("intent_review" in item["codes"] for items in dropped for item in items),
         "runs_with_violations": len(flagged),
         "violations": sum(len(v) for v in violations),
         "violations_by_code": dict(sorted(Counter(x["code"] for v in violations for x in v).items())),
@@ -339,6 +341,7 @@ def run_evaluation(
         raw = {mode: Counter() for mode in modes}
         missing = Counter()
         calls = Counter()
+        confidence = {mode: [] for mode in modes}
 
         def document() -> dict:
             arms = {mode: summarize([[p[mode] for p in rep] for rep in done]) for mode in modes}
@@ -356,6 +359,7 @@ def run_evaluation(
                 arm["reference_facts"] = fact_summary(facts[mode])
                 arm["missing_answers"] = missing[mode]
                 arm["model_calls"] = calls[mode]
+                arm["confidence"] = confidence_summary(confidence[mode])
                 arm["vs_baseline"] = {
                     key: paired_interval(arms["baseline"], arm, key)
                     for key in ("verdict_correct_rate", "precision", "recall")
@@ -435,6 +439,8 @@ def run_evaluation(
                             scenario, answer["verdict"] if answer else FAILED,
                             sorted({t["id"] for t in answer["techniques"]}) if answer else [],
                         )
+                    confidence[mode].append((answer.get("confidence") if answer else None,
+                                             pair[mode].verdict == scenario["expected_verdict"]))
                     raw[mode].update(raw_support(answer, records))
                     if scenario.get("reference_facts"):
                         facts[mode].append(fact_counts(scenario["reference_facts"], answer))

@@ -139,6 +139,15 @@ describe("IncidentDetailPage", () => {
     expect(await screen.findByText(/passed every rule/)).toBeInTheDocument();
   });
 
+  it("explains a review even when there are no structural violations", async () => {
+    mockLoad({ ...GUARDED, verdict: "SUSPICIOUS", confidence: null, violations: [], violation_count: 0,
+      dropped: [{ kind: "verdict", item: { verdict: "MALICIOUS" }, codes: ["intent_review"] }],
+      note: "Verify authorization." });
+    render(<IncidentDetailPage />);
+    expect(await screen.findByText(/intent needs review/)).toBeInTheDocument();
+    expect(screen.getByText("Verify authorization.")).toBeInTheDocument();
+  });
+
   it("runs the chosen mode and shows the new run", async () => {
     mockLoad(null);
     (createRun as Mock).mockResolvedValue(BASELINE);

@@ -87,7 +87,7 @@ def test_each_run_is_scored_as_its_first_answer_and_as_its_accepted_answer(clien
     # One model call per scenario, plus one repair for the chain, per repeat.
     assert model.calls == 2 * (3 + 1)
     assert result["guardrail"] == {
-        "runs": 6, "failed_runs": 0,
+        "runs": 6, "failed_runs": 0, "intent_reviews": 0,
         "runs_with_violations": 2, "violations": 2,
         "violations_by_code": {"technique_unknown": 2},
         "runs_fully_repaired": 0, "runs_enforced": 2,

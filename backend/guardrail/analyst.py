@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session
 
 from backend.config import get_settings
 from backend.database import utcnow
+from backend.guardrail.calibration import calibrate
 from backend.guardrail.answer import Answer, AnswerError, parse_answer
 from backend.guardrail.guard import build_repair_prompt, enforce
 from backend.guardrail.prompt import build_system_prompt, build_user_prompt
@@ -72,6 +73,7 @@ def _repair(
     nonce: str,
     max_rounds: int,
     adaptive: bool = False,
+    selective: bool = False,
 ) -> tuple[Answer, list[Violation], int, str | None]:
     """Send a failing answer back with its violations, up to `max_rounds`
     times. A reply replaces the answer only if it breaks fewer rules; otherwise
@@ -83,6 +85,13 @@ def _repair(
         # An isolated bad edge can be removed without changing a supported
         # verdict. Never bypass repair for the last claim or a technique fault.
         paths = {v.path for v in violations}
+        if selective:
+            # Request one revision only when enforcement would lose the
+            # verdict or every technique. Always enforce the final answer.
+            local, _ = enforce(answer, violations, events)
+            if rounds or (local.verdict == answer.verdict and
+                          (local.techniques or not answer.techniques)):
+                return answer, violations, rounds, "selective: applied local enforcement"
         if (adaptive and len(paths) == 1 and next(iter(paths)).startswith("claims[")
                 and len(answer.claims) > 1):
             return answer, violations, rounds, "adaptive: removed one invalid claim locally"
@@ -174,8 +183,15 @@ def run_analysis(
                 counted, system, user, answer, violations, events,
                 nonce=nonce, max_rounds=settings.max_repairs,
                 adaptive=settings.repair_policy == "adaptive",
+                selective=settings.repair_policy == "selective",
             )
             answer, dropped = enforce(answer, remaining, events)
+            original = answer.verdict
+            answer, reason = calibrate(answer, events, incident.anchor_process_guid)
+            if reason:
+                dropped.append({"kind": "verdict", "item": {"verdict": original},
+                                "codes": ["intent_review"]})
+                run.note = " ".join(filter(None, [run.note, reason]))
             run.dropped_json = json.dumps(dropped)
         run.verdict = answer.verdict
         run.confidence = answer.confidence

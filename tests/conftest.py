@@ -11,9 +11,9 @@ from pathlib import Path
 
 import pytest
 
-_TMP_DB = Path(tempfile.gettempdir()) / "warrant_test.db"
-if _TMP_DB.exists():
-    _TMP_DB.unlink()
+# Collection and concurrent test runs must not unlink another session's DB.
+_TEST_DIR = tempfile.TemporaryDirectory(prefix="warrant-tests-")
+_TMP_DB = Path(_TEST_DIR.name) / "warrant_test.db"
 
 # Environment variables win over .env, so a developer's own settings (a real
 # model, a hosted API key) never reach the tests.

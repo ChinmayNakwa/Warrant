@@ -337,6 +337,7 @@ export interface EvaluationScenario {
 
 /** One mode's scores over every scenario. */
 export interface EvaluationArm {
+  confidence?: { total: number; scored: number; brier: number | null; ece: number | null };
   model_calls?: number;
   missing_answers?: number;
   raw_support?: { supported: number; unmatched: number; unscored: number };
@@ -382,6 +383,7 @@ export interface EvaluationResults {
     seconds: number; outcomes: Record<string, number> };
   cohort?: "default" | "pilot" | "controls";
   replayed_from?: string;
+  replay_type?: "calibration";
   otrf_status?: "pilot" | "approved";
   generated_at: string;
   model: string;
@@ -397,6 +399,7 @@ export interface EvaluationResults {
   guardrail: {
     runs: number;
     failed_runs: number;
+    intent_reviews?: number;
     runs_with_violations: number;
     violations: number;
     violations_by_code: Record<string, number>;

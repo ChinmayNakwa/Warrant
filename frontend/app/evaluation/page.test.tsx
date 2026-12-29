@@ -169,6 +169,19 @@ describe("EvaluationPage", () => {
     expect(screen.getByText(/timing reflect reused replies/)).toBeInTheDocument();
   });
 
+  it("shows confidence coverage and distinguishes calibration replay", async () => {
+    const confidence = { scored: 1, total: 2, brier: 0.125, ece: 0.25 };
+    (getEvaluationResults as Mock).mockResolvedValue([{
+      ...RESULT, replay_type: "calibration", replayed_from: "saved",
+      arms: { ...RESULT.arms, guarded: { ...RESULT.arms.guarded, confidence } },
+    }]);
+    render(<EvaluationPage />);
+    expect(await screen.findByText(/Verdict calibration replay/)).toBeInTheDocument();
+    expect(screen.getByText("0.125")).toBeInTheDocument();
+    expect(screen.getByText("1/2")).toBeInTheDocument();
+    expect(screen.getByText("25.0%")).toBeInTheDocument();
+  });
+
   it("explains how to produce results when there are none", async () => {
     (getEvaluationResults as Mock).mockResolvedValue([]);
     render(<EvaluationPage />);

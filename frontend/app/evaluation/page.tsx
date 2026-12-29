@@ -204,7 +204,8 @@ function ModelResults({ result }: { result: EvaluationResults }) {
         )}
         {result.replayed_from && (
           <p className="text-sm text-ink-muted">
-            Replay of classic repair. Calls, tokens and timing reflect reused replies.
+            {result.replay_type === "calibration" ? "Verdict calibration replay." : "Replay of classic repair."}
+            {" "}Calls, tokens and timing reflect reused replies.
           </p>
         )}
         <p className="text-sm text-ink-muted">
@@ -224,6 +225,29 @@ function ModelResults({ result }: { result: EvaluationResults }) {
         <p className="mt-2 break-all font-mono text-xs">Prompts · {result.experiment.prompts}</p>
         <p className="break-all font-mono text-xs">Ontology · {result.experiment.ontology}</p>
       </details>}
+      {guarded.confidence && (
+        <details className={CARD + " text-sm"}>
+          <summary className="cursor-pointer font-medium">
+            Verdict calibration · {g.intent_reviews ?? 0} flagged for review
+          </summary>
+          <p className="mt-3 text-ink-muted">
+            Scores cover answers with confidence estimates. Lower scores indicate smaller prediction errors.
+          </p>
+          <table className="mt-3 w-full text-left" aria-label="Verdict confidence">
+            <thead><tr><th>Method</th><th>Scored</th><th>Brier score</th><th>Calibration error</th></tr></thead>
+            <tbody>
+              {[baseline, guarded].map(({ confidence: c }, i) => c && (
+                <tr key={i}>
+                  <td>{i ? "Guarded" : "First answer"}</td>
+                  <td>{c.scored}/{c.total}</td>
+                  <td>{c.brier?.toFixed(3) ?? "—"}</td>
+                  <td>{c.ece == null ? "—" : (c.ece * 100).toFixed(1) + "%"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </details>
+      )}
       {result.benchmark_version === 2 && <Benchmark result={result} />}
 
       <Reveal className={`${CARD} overflow-x-auto`}>

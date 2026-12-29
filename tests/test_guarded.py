@@ -323,3 +323,20 @@ def test_truncated_repair_respects_round_budget(incident, monkeypatch, budget):
     else:
         assert "cut off" in run.note
         assert run.verdict == "SUSPICIOUS"
+
+
+def test_selective_repair_preserves_a_supported_verdict(incident, monkeypatch):
+    from backend.config import get_settings
+    monkeypatch.setattr(get_settings(), "repair_policy", "selective")
+    model = FakeModel(reply(techniques=[("T1059.001", ["e1"]), ("T9999", ["e404"])]))
+    run = _run(incident, model)
+    assert run.llm_calls == 1 and run.verdict == "MALICIOUS"
+    assert json.loads(run.techniques_json) == ["T1059.001"]
+
+
+def test_selective_repair_limits_revision_to_one(incident, monkeypatch):
+    from backend.config import get_settings
+    monkeypatch.setattr(get_settings(), "repair_policy", "selective")
+    broken = reply(techniques=[("T9999", ["e404"])])
+    run = _run(incident, FakeModel(broken, reply()))
+    assert run.llm_calls == 2 and run.repair_rounds == 1 and run.verdict == "MALICIOUS"

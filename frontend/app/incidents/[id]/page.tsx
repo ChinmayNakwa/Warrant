@@ -71,6 +71,12 @@ function AnswerBody({ answer }: { answer: Answer }) {
 
 /** What the check found in the first answer, and what guarded mode did about it. */
 function CheckResult({ run }: { run: RunDetail }) {
+  if (run.violations.length === 0 && run.dropped.some(d => d.codes.includes("intent_review"))) {
+    return <p className="text-sm text-ink-secondary">
+      The evidence passed validation. The verdict changed from {run.first_answer?.verdict} to
+      {" "}{run.verdict} because intent needs review.
+    </p>;
+  }
   if (run.violations.length === 0) {
     return <p className="text-sm text-ink-secondary">The model&apos;s first answer passed every rule.</p>;
   }

@@ -51,7 +51,7 @@ class Settings(BaseSettings):
     # Guarded mode: how often a failing answer goes back to the model before
     # whatever is still wrong is removed
     max_repairs: int = 2
-    repair_policy: Literal["classic", "adaptive"] = "adaptive"
+    repair_policy: Literal["classic", "adaptive", "selective"] = "adaptive"
     evaluation_operator: str = ""
     # One run per incident at a time. A claim left behind by a server killed
     # mid-run expires after this long.
