@@ -75,3 +75,27 @@ def test_registry_parent_is_not_the_recorded_value():
     assert {v.code for v in validate(a, rows, anchor="root")} == {"claim_exact_target"}
     a.claims[0].object = rows[0]["target_object"]
     assert not validate(a, rows, anchor="root")
+
+
+def test_transfer_requires_linked_evidence_and_orders_opaque_activity():
+    shell = process("pwsh.exe -EncodedCommand sample")
+    network = process("pwsh.exe", ref="e2", event_type="network", dest_ip="192.0.2.1")
+    file = process("pwsh.exe", ref="e3", event_type="file", target_object="sample.txt")
+
+    def ids(*events):
+        return [key for key, _, _ in candidates(events, "root")]
+
+    assert ids(shell, network, file)[0] == "T1105"
+    assert "T1105" not in ids(shell, file, network)
+    assert "T1105" not in ids(shell, network, dict(file, process_guid="other"))
+    assert "T1105" not in ids(process("pwsh.exe"), network, file)
+    fetch = process("pwsh.exe Invoke-WebRequest https://example.invalid/report")
+    assert "T1105" not in ids(fetch)
+    assert ids(fetch, network)[0] == "T1105"
+    assert "T1105" not in ids(fetch, dict(network, process_guid="other"))
+
+
+def test_registry_hint_distinguishes_state_from_policy():
+    state = process("app.exe", event_type="registry", target_object=r"HKLM\Software\App\LastRun")
+    assert not actions(state)
+    assert actions(dict(state, target_object=r"HKLM\Software\Policies\App\Enabled")) == ["T1112"]

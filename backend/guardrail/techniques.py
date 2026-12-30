@@ -44,7 +44,10 @@ def actions(event):
     if event["event_type"] == "registry":
         if "currentversion\\run" in target:
             return ["T1547.001"]
-        return ["T1112"] if target else []
+        # Routine application state writes also appear as registry events.
+        return ["T1112"] if any(part in target for part in (
+            "\\policies\\", "\\services\\", "\\winlogon\\", "\\extensions\\policy",
+        )) else []
     if event["event_type"] != "process":
         return []
     if image in ("net.exe", "net1.exe"):
@@ -73,10 +76,37 @@ def actions(event):
     return []
 
 
+def transfer_refs(events, tree):
+    """A process with an explicit retrieval or obfuscation plus a network-to-file sequence."""
+    connected = set()
+    saved = set()
+    starts = {}
+    for event in events:
+        guid = event.get("process_guid")
+        if guid not in tree:
+            continue
+        kind = event["event_type"]
+        if kind == "process":
+            starts[guid] = event
+        elif kind == "network" and event.get("dest_ip"):
+            connected.add(guid)
+        elif kind == "file" and guid in connected and event.get("target_object"):
+            saved.add(guid)
+    for guid, event in starts.items():
+        if guid not in connected:
+            continue
+        cmd = (event.get("command_line") or "").casefold()
+        shell = executable(event) in ("powershell.exe", "pwsh.exe")
+        fetch = shell and re.search(r"\b(?:download(?:file|string|data)|invoke-webrequest|iwr|invoke-restmethod)\b", cmd)
+        if (fetch and re.search(r"https?://", cmd)) or (guid in saved and "T1027" in actions(event)):
+            yield event["ref"]
+
+
 def candidates(events, anchor, limit=8):
     tree = lineage(events, anchor)
     if not tree:
         return []
+    transfers = set(transfer_refs(events, tree))
     ranked = {}
     for event in events:
         if event.get("process_guid") not in tree or not re.fullmatch(r"e[0-9]+", event.get("ref", "")):
@@ -84,6 +114,8 @@ def candidates(events, anchor, limit=8):
         direct = event["process_guid"] == anchor
         kind = event["event_type"]
         specific = actions(event)
+        if event["ref"] in transfers:
+            specific.insert(0, "T1105")
         image = executable(event)
         # Do not promote a filename found inside arbitrary command arguments.
         text = image if kind == "process" else (event.get("target_object") or "").casefold()
