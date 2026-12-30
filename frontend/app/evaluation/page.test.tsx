@@ -160,6 +160,14 @@ describe("EvaluationPage", () => {
     }
   });
 
+  it("keeps unseen cases separate from pilots", async () => {
+    (getEvaluationResults as Mock).mockResolvedValue([
+      { ...RESULT, otrf_status: "pilot", cohort: "unseen" },
+    ]);
+    render(<EvaluationPage />);
+    expect(await screen.findByText(/Unseen holdout .provisional/)).toBeInTheDocument();
+  });
+
   it("distinguishes benign controls and replayed measurements", async () => {
     (getEvaluationResults as Mock).mockResolvedValue([
       { ...RESULT, otrf_status: "pilot", cohort: "controls", replayed_from: "classic" },

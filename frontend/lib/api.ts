@@ -382,7 +382,7 @@ export interface EvaluationResults {
   experiment?: { fingerprint: string; ontology: string; prompts: string };
   usage?: { requests: number; input_tokens: number | null; output_tokens: number | null;
     seconds: number; outcomes: Record<string, number> };
-  cohort?: "default" | "pilot" | "controls";
+  cohort?: "default" | "pilot" | "controls" | "unseen";
   replayed_from?: string;
   replay_type?: "calibration";
   otrf_status?: "pilot" | "approved";

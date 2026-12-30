@@ -200,7 +200,8 @@ function ModelResults({ result }: { result: EvaluationResults }) {
         <h2 className="text-lg font-semibold text-ink">{result.model}</h2>
         {result.otrf_status && (
           <span className="text-sm font-medium text-accent">
-            OTRF · {result.cohort === "controls" ? "Benign controls (provisional)" : result.otrf_status}
+            OTRF · {result.cohort === "controls" ? "Benign controls (provisional)" :
+              result.cohort === "unseen" ? "Unseen holdout (provisional)" : result.otrf_status}
           </span>
         )}
         {result.replayed_from && (

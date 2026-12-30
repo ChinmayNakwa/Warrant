@@ -386,3 +386,33 @@ more misses, extras, failed answers, malicious verdicts on benign cases,
 benign verdicts on positive cases or unmatched observations. CI runs the
 synthetic evidence and comparison tests without sending telemetry. Run the
 paired comparison locally because the full reports contain private data.
+
+## Phase 2.2 holdout
+
+The eight provisional labels in [the holdout ledger](../data/review/otrf_unseen.json)
+refer to individual processes in eight public OTRF recordings. They are separate
+from the 79 benchmark cases and the four earlier offline sensitivity checks.
+
+After staging the pinned OTRF recordings, verify the split locally.
+
+```bash
+python -m scripts.check_unseen
+```
+
+The check rejects duplicate source paths or archive hashes across the split
+and within the holdout. For the merged legacy capture without archive metadata,
+it checks for shared process GUIDs. The runner also checks for stale anchors
+and potential label leakage before inference.
+
+The next command sends selected telemetry to OpenRouter and its routed provider.
+Use only approved data. Choose a fresh checkpoint for a new experiment and
+reuse its name to resume after quota resets.
+
+```bash
+python -m scripts.evaluate_nemotron unseen --checkpoint trial22 --key secondary
+```
+
+Open **Evaluation → Unseen holdout (provisional)** to inspect the results.
+Keep this score separate from paired benchmark comparisons. Once reviewed,
+these recordings are regression cases for future work. Reserve new recordings
+for the next unseen test.

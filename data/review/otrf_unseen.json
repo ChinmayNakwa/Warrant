@@ -1,0 +1,91 @@
+[
+  {
+    "id": "d52b5a7ad6e4086366afaf07",
+    "status": "pilot",
+    "reviewer": "Codex",
+    "reason": "The computer policy refresh starts a console helper. The tree shows no additional program or outbound activity.",
+    "verdict": "BENIGN",
+    "techniques": [],
+    "accepted": []
+  },
+  {
+    "id": "d10189f638c9cc60686d7fb2",
+    "status": "pilot",
+    "reviewer": "Codex",
+    "reason": "The Windows runtime broker starts in embedding mode with library loads and no observed children or network activity.",
+    "verdict": "BENIGN",
+    "techniques": [],
+    "accepted": []
+  },
+  {
+    "id": "6d8d58e79eb832f7ab14b181",
+    "status": "pilot",
+    "reviewer": "Codex",
+    "reason": "The software protection service starts from the system directory with local registry and process access activity. No child or network activity is visible.",
+    "verdict": "BENIGN",
+    "techniques": [],
+    "accepted": []
+  },
+  {
+    "id": "b3f9ff6ce083d4dbf70178ea",
+    "status": "pilot",
+    "reviewer": "Codex",
+    "reason": "The identity query opens a console helper. The slice does not establish whether this is authorized inventory or discovery.",
+    "verdict": "SUSPICIOUS",
+    "techniques": [],
+    "accepted": [
+      "T1033"
+    ]
+  },
+  {
+    "id": "332c393e2c45d5f782838cb0",
+    "status": "pilot",
+    "reviewer": "Codex",
+    "reason": "A WMI script consumer performs name resolution and connects to the network. The script purpose and authorization remain uncertain.",
+    "verdict": "SUSPICIOUS",
+    "techniques": [],
+    "accepted": [
+      "T1047"
+    ]
+  },
+  {
+    "id": "523eed9fdafc54b8abdff728",
+    "status": "pilot",
+    "reviewer": "Codex",
+    "reason": "The WMI provider launches a nonstandard HTTP agent which resolves a name and connects to the network. The child and its behavior support abuse of WMI.",
+    "verdict": "MALICIOUS",
+    "techniques": [
+      "T1047"
+    ],
+    "accepted": []
+  },
+  {
+    "id": "149edb5894b1a479e58ec9d7",
+    "status": "pilot",
+    "reviewer": "Codex",
+    "reason": "The WMI provider starts a command interpreter with a compilation chain followed by networked PowerShell execution. The combined sequence supports WMI abuse.",
+    "verdict": "MALICIOUS",
+    "techniques": [
+      "T1047"
+    ],
+    "accepted": [
+      "T1059.003",
+      "T1059.001",
+      "T1127.001"
+    ]
+  },
+  {
+    "id": "a702a82c0d1e8d11bb208eaa",
+    "status": "pilot",
+    "reviewer": "Codex",
+    "reason": "The WMI provider starts a long scripted PowerShell command, followed by a network connection and an identity query. The linked sequence supports WMI abuse.",
+    "verdict": "MALICIOUS",
+    "techniques": [
+      "T1047"
+    ],
+    "accepted": [
+      "T1059.001",
+      "T1033"
+    ]
+  }
+]

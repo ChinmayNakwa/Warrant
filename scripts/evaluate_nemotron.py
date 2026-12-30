@@ -10,7 +10,7 @@ from pathlib import Path
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("cohort", choices=["default", "pilot", "controls"])
+    parser.add_argument("cohort", choices=["default", "pilot", "controls", "unseen"])
     parser.add_argument("--checkpoint", required=True)
     parser.add_argument("--key", choices=["primary", "secondary"], default="primary")
     args = parser.parse_args()
@@ -50,6 +50,9 @@ def main():
         ledger = None
         if args.cohort == "controls":
             ledger = Path(f"data/review/otrf_{args.cohort}.json")
+        elif args.cohort == "unseen":
+            from scripts.check_unseen import check
+            ledger, _ = check()
         try:
             result = run_evaluation(
                 journal, model=model, journal=journal, repeats=1,
