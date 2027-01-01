@@ -66,3 +66,29 @@ def test_confidence_includes_one_and_excludes_missing():
     assert scores["brier"] == pytest.approx(1.25/3)
     assert scores["ece"] == pytest.approx(0.5)
     assert confidence_summary([(None, True)])["brier"] is None
+
+
+@pytest.mark.parametrize("kind,target,args", [
+    ("module", r"E:\Removable\plugin.dll", ""),
+    ("file", r"C:\Users\Public\share\output.zip", ""),
+    ("registry", r"HKCU\Software\Internet Settings\ProxyServer", ""),
+    ("network", "", "portable assistance"),
+])
+def test_review_is_scoped_to_benign_linked_activity(kind, target, args):
+    root = process("tool.exe", args)
+    parent = process("explorer.exe", guid="parent", parent="shell")
+    event = dict(event_type=kind, target_object=target, process_guid="root",
+                 ref="activity", dest_ip="192.0.2.3")
+    benign = prediction("BENIGN")
+    result, reason = calibrate(benign, [root, parent, event], "root")
+    assert reason and result.verdict == "SUSPICIOUS" and result.confidence is None
+    assert calibrate(benign, [root, parent, dict(event, process_guid="other")], "root")[0] == benign
+    # The existing single-module rule applies only when there is no corroboration.
+    linked = [root, parent, event, dict(event_type="network", process_guid="root", ref="followup")]
+    assert calibrate(prediction(), linked, "root")[0].verdict == "MALICIOUS"
+
+
+def test_scheduled_archive_is_not_an_interactive_export():
+    events = [process("taskeng.exe", guid="parent", parent="scheduler"), process("backup.exe"),
+              dict(event_type="file", target_object=r"C:\Users\Public\output.zip", process_guid="root")]
+    assert calibrate(prediction("BENIGN"), events, "root")[1] is None

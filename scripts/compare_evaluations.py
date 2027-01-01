@@ -42,6 +42,9 @@ def score(report, mode, cases):
             counts["false_alarms"] += actual == "MALICIOUS"
             counts["benign_flagged_suspicious"] += actual == "SUSPICIOUS"
         elif expected in ("MALICIOUS", "SUSPICIOUS"):
+            if expected == "MALICIOUS":
+                counts["malicious_missed"] += actual != expected
+                counts["malicious_dismissed"] += actual == "BENIGN"
             counts["positive"] += 1
             counts["dismissed"] += actual == "BENIGN"
             counts["abstained"] += actual == "INSUFFICIENT_EVIDENCE"
@@ -83,7 +86,8 @@ def usage(report):
 def regressions(result):
     arm = result["arms"]["guarded"]
     old, new = arm["reference"], arm["current"]
-    worse = [k for k in ("missed", "extra", "failed", "false_alarms", "dismissed")
+    worse = [k for k in ("missed", "extra", "failed", "false_alarms", "dismissed",
+                         "malicious_missed", "malicious_dismissed")
              if new.get(k, 0) > old.get(k, 0)]
     if new["correct"] < old["correct"]:
         worse.append("correct")

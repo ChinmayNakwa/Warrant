@@ -24,6 +24,27 @@ _RISK = re.compile(r"\b(?:powershell|pwsh|mshta|rundll32|regsvr32|wscript|cscrip
                    r"|https?://|-(?:enc|encodedcommand)\b|\\(?:temp|public|appdata)\\", re.I)
 
 
+def _review_boundary(command, parent, related):
+    """An otherwise benign answer needs review when observed effects cross trust boundaries."""
+    for row in related:
+        target = ntpath.normpath(row.get("target_object") or "").casefold()
+        kind = row["event_type"]
+        if kind == "module" and re.search(r"\\(?:removable|downloads|public)\\", target):
+            return "A library was loaded from a shared or removable location. Verify its origin."
+        if kind == "registry" and re.search(
+                r"\\(?:proxy(?:server|enable|override)?|autoconfigurl|internet settings)(?:\\|$)", target):
+            return "A proxy setting changed. Confirm authorization before clearing the alert."
+        if parent != "explorer.exe":
+            continue
+        if (kind == "file" and re.search(r"\\users\\public\\", target)
+                and ntpath.splitext(target)[1] in {".csv", ".zip", ".log", ".7z", ".bak", ".tar"}):
+            return "An interactive process wrote an archive or data file to a shared profile. Check its scope."
+        if (kind == "network" and row.get("dest_ip")
+                and re.search(r"\b(?:portable|remote support|remote assistance)\b", command)):
+            return "An interactive support or portable session connected to a host. Verify authorization."
+    return None
+
+
 def review_reason(answer: Answer, events: list[dict], anchor: str | None) -> str | None:
     if not anchor or answer.verdict not in ("BENIGN", "MALICIOUS"):
         return None
@@ -68,6 +89,8 @@ def review_reason(answer: Answer, events: list[dict], anchor: str | None) -> str
             return "Discovery can be legitimate inventory. The alerted process has no recorded follow-on change."
 
     if answer.verdict == "BENIGN":
+        if reason := _review_boundary(command, parent, related):
+            return reason
         if parent in _DOCUMENT | {"wscript.exe", "cscript.exe"} and activity & {"network", "dns"}:
             return "A document or script launched a process with network activity. Review its destination."
         return None

@@ -135,13 +135,32 @@ def candidates(events, anchor, limit=8):
     return [(key, name, ref) for _, key, name, ref in sorted(ranked.values())[:limit]]
 
 
+def _wmi_context(events, anchor):
+    """Pair a visible provider with its direct child without copying raw telemetry."""
+    starts = [e for e in events if e["event_type"] == "process"
+              and re.fullmatch(r"e[0-9]+", e.get("ref", ""))]
+    tree = lineage(events, anchor)
+    providers = {e["process_guid"]: e["ref"] for e in starts
+                 if e.get("process_guid") in tree and executable(e) == "wmiprvse.exe"}
+    for child in starts:
+        parent = providers.get(child.get("parent_process_guid"))
+        if (parent and child.get("process_guid") in tree
+                and child.get("process_guid") != child.get("parent_process_guid")
+                and executable(child) not in {"", "conhost.exe"}):
+            return (f"\nWMI provider ({parent}) launched a child ({child['ref']}). "
+                    "If the linked chain shows abuse, assess T1047 separately from child behavior. "
+                    "Cite both process events. Routine provider activity alone is insufficient.")
+    return ""
+
+
 def candidate_text(events, anchor):
     hints = candidates(events, anchor)
+    context = _wmi_context(events, anchor)
     if not hints:
-        return ""
+        return context
     return ("\nRanked ATT&CK hypotheses from the alerted process tree. Verify each against the cited "
             "event. Omit unsupported hypotheses. A tool name alone is insufficient.\n"
-            + "\n".join(f"{key} {name} ({ref})" for key, name, ref in hints))
+            + "\n".join(f"{key} {name} ({ref})" for key, name, ref in hints) + context)
 
 
 def evidence_problem(technique, by_ref, tree):

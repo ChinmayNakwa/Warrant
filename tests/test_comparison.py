@@ -80,3 +80,13 @@ def test_different_telemetry_is_not_a_paired_comparison():
     with pytest.raises(ValueError, match="datasets"):
         compare(dict(report(), experiment={"datasets": {"lab": "a"}}),
                 dict(report(), experiment={"datasets": {"lab": "b"}}))
+
+
+def test_malicious_regressions_do_not_hide_behind_equal_accuracy():
+    old, new = report(), report()
+    old["arms"]["guarded"]["scenarios"][2]["verdicts"] = ["BENIGN"]
+    malicious = new["arms"]["guarded"]["scenarios"][1]
+    malicious["verdicts"] = ["BENIGN"]
+    assert compare(old, new)["regressions"] == ["malicious_missed", "malicious_dismissed"]
+    malicious["verdicts"] = ["SUSPICIOUS"]
+    assert compare(old, new)["regressions"] == ["malicious_missed"]

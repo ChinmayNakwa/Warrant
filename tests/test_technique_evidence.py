@@ -99,3 +99,12 @@ def test_registry_hint_distinguishes_state_from_policy():
     state = process("app.exe", event_type="registry", target_object=r"HKLM\Software\App\LastRun")
     assert not actions(state)
     assert actions(dict(state, target_object=r"HKLM\Software\Policies\App\Enabled")) == ["T1112"]
+
+
+def test_wmi_prompt_pairs_only_a_visible_direct_child():
+    provider = process("WmiPrvSE.exe")
+    child = process("app.exe PRIVATE", process_guid="child", parent_process_guid="root", ref="e2")
+    hints = candidate_text([child, provider], "root")
+    assert "provider (e1) launched a child (e2)" in hints and "PRIVATE" not in hints
+    for updates in ({"ref": "e2 PRIVATE"}, {"parent_process_guid": "other"}, {"image": "conhost.exe"}):
+        assert "launched a child" not in candidate_text([provider, dict(child, **updates)], "root")
