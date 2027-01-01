@@ -1,5 +1,7 @@
 # Warrant evaluation protocol, version 2
 
+[Phase 2.2 results](phase-2.2.md) cover the 79 paired cases and eight unseen recordings.
+
 [Phase 2.1 results](phase-2.1.md) compare exact ATT&CK matches and verdicts across 79 cases.
 
 [Phase 2.0 results](phase-2.0.md) cover verdict calibration, fresh inference and paired replay.
